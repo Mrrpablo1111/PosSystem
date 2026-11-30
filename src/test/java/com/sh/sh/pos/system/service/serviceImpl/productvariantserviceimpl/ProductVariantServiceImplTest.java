@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Optional;
 
+import com.sh.sh.pos.system.product.service.ProductVariantServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,13 +22,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.model.products.Product;
-import com.sh.sh.pos.system.model.products.ProductVariant;
-import com.sh.sh.pos.system.payload.dto.productdto.ProductVariantDTO;
-import com.sh.sh.pos.system.repository.productoptionvaluerepository.ProductOptionValueRepository;
-import com.sh.sh.pos.system.repository.productrepository.ProductRepository;
-import com.sh.sh.pos.system.repository.productvariantrepository.ProductVariantRepository;
-import com.sh.sh.pos.system.repository.productvariantvaluerepository.ProductVariantValueRepository;
+import com.sh.sh.pos.system.product.model.Product;
+import com.sh.sh.pos.system.product.model.ProductVariant;
+import com.sh.sh.pos.system.product.dto.response.ProductVariantDTO;
+import com.sh.sh.pos.system.product.repository.ProductOptionValueRepository;
+import com.sh.sh.pos.system.product.repository.ProductRepository;
+import com.sh.sh.pos.system.product.repository.ProductVariantRepository;
+import com.sh.sh.pos.system.product.repository.ProductVariantValueRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ProductVariantServiceImpl — uniqueness validation and CRUD")

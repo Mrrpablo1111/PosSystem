@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import com.sh.sh.pos.system.product.service.ProductOptionServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,11 +20,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-import com.sh.sh.pos.system.model.products.Product;
-import com.sh.sh.pos.system.model.products.ProductOption;
-import com.sh.sh.pos.system.payload.dto.productdto.ProductOptionDTO;
-import com.sh.sh.pos.system.repository.productoptionrepository.ProductOptionRepository;
-import com.sh.sh.pos.system.repository.productrepository.ProductRepository;
+import com.sh.sh.pos.system.product.model.Product;
+import com.sh.sh.pos.system.product.model.ProductOption;
+import com.sh.sh.pos.system.product.dto.response.ProductOptionDTO;
+import com.sh.sh.pos.system.product.repository.ProductOptionRepository;
+import com.sh.sh.pos.system.product.repository.ProductRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ProductOptionServiceImpl — CRUD and lookups")

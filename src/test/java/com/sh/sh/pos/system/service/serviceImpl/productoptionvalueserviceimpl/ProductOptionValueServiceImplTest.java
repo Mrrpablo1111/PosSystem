@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import com.sh.sh.pos.system.product.service.ProductOptionValueServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,11 +21,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.model.products.ProductOption;
-import com.sh.sh.pos.system.model.products.ProductOptionValue;
-import com.sh.sh.pos.system.payload.dto.productdto.ProductOptionValueDTO;
-import com.sh.sh.pos.system.repository.productoptionrepository.ProductOptionRepository;
-import com.sh.sh.pos.system.repository.productoptionvaluerepository.ProductOptionValueRepository;
+import com.sh.sh.pos.system.product.model.ProductOption;
+import com.sh.sh.pos.system.product.model.ProductOptionValue;
+import com.sh.sh.pos.system.product.dto.response.ProductOptionValueDTO;
+import com.sh.sh.pos.system.product.repository.ProductOptionRepository;
+import com.sh.sh.pos.system.product.repository.ProductOptionValueRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ProductOptionValueServiceImpl — duplicate handling and option moves")

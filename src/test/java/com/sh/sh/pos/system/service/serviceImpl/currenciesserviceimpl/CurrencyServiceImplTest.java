@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import com.sh.sh.pos.system.currency.service.CurrencyServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,11 +22,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.mapper.currenciesmapper.CurrencyMapper;
-import com.sh.sh.pos.system.model.currencies.Currency;
-import com.sh.sh.pos.system.payload.dto.currenciesdto.CurrencyDTO;
-import com.sh.sh.pos.system.payload.request.CurrencyRequestDTO;
-import com.sh.sh.pos.system.repository.currenciesrepository.CurrencyRepository;
+import com.sh.sh.pos.system.currency.mapper.CurrencyMapper;
+import com.sh.sh.pos.system.currency.model.Currency;
+import com.sh.sh.pos.system.currency.dto.CurrencyDTO;
+import com.sh.sh.pos.system.currency.dto.CurrencyRequestDTO;
+import com.sh.sh.pos.system.currency.repository.CurrencyRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("CurrencyServiceImpl — code normalization, uniqueness, CRUD")

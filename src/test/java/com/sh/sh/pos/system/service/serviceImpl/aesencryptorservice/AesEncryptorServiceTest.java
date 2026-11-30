@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.sh.sh.pos.system.exception.EncryptionException;
-import com.sh.sh.pos.system.service.emailservice.AesEncryptorService;
+import com.sh.sh.pos.system.security.encryption.AesEncryptorService;
 
 @DisplayName("AesEncryptorService — AES/GCM round-trip and tamper detection")
 class AesEncryptorServiceTest {

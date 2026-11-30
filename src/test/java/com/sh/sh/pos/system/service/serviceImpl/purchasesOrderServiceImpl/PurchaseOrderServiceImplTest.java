@@ -22,23 +22,23 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.sh.sh.pos.system.mapper.purchasesordermapper.PurchaseOrderMapper;
-import com.sh.sh.pos.system.model.branch.Branch;
-import com.sh.sh.pos.system.model.currencies.Currency;
-import com.sh.sh.pos.system.model.products.Product;
-import com.sh.sh.pos.system.model.purchasesorder.PurchaseOrder;
-import com.sh.sh.pos.system.model.purchasesorderitem.PurchaseOrderItem;
-import com.sh.sh.pos.system.model.suppliers.Supplier;
-import com.sh.sh.pos.system.payload.request.CreatePurchaseOrderRequest;
-import com.sh.sh.pos.system.payload.request.CreatePurchaseOrderRequest.PurchaseOrderItemRequest;
-import com.sh.sh.pos.system.repository.branchrepository.BranchRepository;
-import com.sh.sh.pos.system.repository.currenciesrepository.CurrencyRepository;
-import com.sh.sh.pos.system.repository.productrepository.ProductRepository;
-import com.sh.sh.pos.system.repository.productvariantrepository.ProductVariantRepository;
-import com.sh.sh.pos.system.repository.purchasesorderrepository.PurchaseOrderRepository;
-import com.sh.sh.pos.system.repository.suppliersrepository.SupplierRepository;
-import com.sh.sh.pos.system.service.emailservice.EmailService;
-import com.sh.sh.pos.system.service.serviceimpl.purchasesorderserviceimpl.PurchaseOrderServiceImpl;
+import com.sh.sh.pos.system.purchase.mapper.PurchaseOrderMapper;
+import com.sh.sh.pos.system.branch.model.Branch;
+import com.sh.sh.pos.system.currency.model.Currency;
+import com.sh.sh.pos.system.product.model.Product;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrder;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrderItem;
+import com.sh.sh.pos.system.supplier.model.Supplier;
+import com.sh.sh.pos.system.purchase.dto.CreatePurchaseOrderRequest;
+import com.sh.sh.pos.system.purchase.dto.CreatePurchaseOrderRequest.PurchaseOrderItemRequest;
+import com.sh.sh.pos.system.branch.repository.BranchRepository;
+import com.sh.sh.pos.system.currency.repository.CurrencyRepository;
+import com.sh.sh.pos.system.product.repository.ProductRepository;
+import com.sh.sh.pos.system.product.repository.ProductVariantRepository;
+import com.sh.sh.pos.system.purchase.repository.PurchaseOrderRepository;
+import com.sh.sh.pos.system.supplier.repository.SupplierRepository;
+import com.sh.sh.pos.system.notification.email.service.EmailService;
+import com.sh.sh.pos.system.purchase.service.PurchaseOrderServiceImpl;
 
 /**
  * Tests the money calculation logic in PurchaseOrderServiceImpl.

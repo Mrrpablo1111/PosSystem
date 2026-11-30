@@ -20,11 +20,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.mapper.storemapper.StoreTypeMapper;
-import com.sh.sh.pos.system.model.store.StoreType;
-import com.sh.sh.pos.system.payload.dto.storedto.StoreTypeDTO;
-import com.sh.sh.pos.system.repository.storetyperepository.StoreTypeRepository;
-import com.sh.sh.pos.system.service.serviceimpl.storeserviceimpl.StoreTypeServiceImpl;
+import com.sh.sh.pos.system.store.mapper.StoreTypeMapper;
+import com.sh.sh.pos.system.store.model.StoreType;
+import com.sh.sh.pos.system.store.dto.StoreTypeDTO;
+import com.sh.sh.pos.system.store.repository.StoreTypeRepository;
+import com.sh.sh.pos.system.store.service.StoreTypeServiceImpl;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("StoreTypeServiceImpl tests")

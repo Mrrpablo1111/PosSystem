@@ -3,8 +3,8 @@ package com.sh.sh.pos.system.service.employeeservice;
 import java.util.List;
 
 import com.sh.sh.pos.system.domain.UserRole;
-import com.sh.sh.pos.system.model.user.User;
-import com.sh.sh.pos.system.payload.dto.userdto.UserDTO;
+import com.sh.sh.pos.system.user.model.User;
+import com.sh.sh.pos.system.user.dto.UserDTO;
 
 public interface EmployeeService {
 	UserDTO createStoreEmployee(UserDTO employee, Long storeId); 

@@ -9,15 +9,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sh.sh.pos.system.domain.PurchaseOrderStatus;
-import com.sh.sh.pos.system.model.branch.Branch;
-import com.sh.sh.pos.system.model.products.ProductBatch;
-import com.sh.sh.pos.system.model.purchasesorder.PurchaseOrder;
-import com.sh.sh.pos.system.model.store.Store;
-import com.sh.sh.pos.system.model.storecontact.StoreContact;
-import com.sh.sh.pos.system.repository.productbatchrepository.ProductBatchRepository;
-import com.sh.sh.pos.system.repository.purchasesorderrepository.PurchaseOrderRepository;
-import com.sh.sh.pos.system.repository.storerepository.StoreRepository;
-import com.sh.sh.pos.system.service.emailservice.EmailService;
+import com.sh.sh.pos.system.branch.model.Branch;
+import com.sh.sh.pos.system.product.model.ProductBatch;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrder;
+import com.sh.sh.pos.system.store.model.Store;
+import com.sh.sh.pos.system.store.model.StoreContact;
+import com.sh.sh.pos.system.product.repository.ProductBatchRepository;
+import com.sh.sh.pos.system.purchase.repository.PurchaseOrderRepository;
+import com.sh.sh.pos.system.store.repository.StoreRepository;
+import com.sh.sh.pos.system.notification.email.service.EmailService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

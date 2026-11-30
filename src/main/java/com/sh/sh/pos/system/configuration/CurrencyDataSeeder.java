@@ -5,8 +5,8 @@ import java.util.List;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
-import com.sh.sh.pos.system.model.currencies.Currency;
-import com.sh.sh.pos.system.repository.currenciesrepository.CurrencyRepository;
+import com.sh.sh.pos.system.currency.model.Currency;
+import com.sh.sh.pos.system.currency.repository.CurrencyRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

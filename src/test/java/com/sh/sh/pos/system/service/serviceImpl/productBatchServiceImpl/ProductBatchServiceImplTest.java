@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+import com.sh.sh.pos.system.product.service.ProductBatchServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,16 +22,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-import com.sh.sh.pos.system.model.branch.Branch;
-import com.sh.sh.pos.system.model.products.Product;
-import com.sh.sh.pos.system.model.products.ProductBatch;
-import com.sh.sh.pos.system.payload.dto.productdto.ProductBatchDTO;
-import com.sh.sh.pos.system.repository.branchrepository.BranchRepository;
-import com.sh.sh.pos.system.repository.productbatchrepository.ProductBatchRepository;
-import com.sh.sh.pos.system.repository.productrepository.ProductRepository;
-import com.sh.sh.pos.system.repository.productvariantrepository.ProductVariantRepository;
-import com.sh.sh.pos.system.repository.suppliersrepository.SupplierRepository;
-import com.sh.sh.pos.system.service.serviceimpl.productbatchserviceimpl.ProductBatchServiceImpl;
+import com.sh.sh.pos.system.branch.model.Branch;
+import com.sh.sh.pos.system.product.model.Product;
+import com.sh.sh.pos.system.product.model.ProductBatch;
+import com.sh.sh.pos.system.product.dto.ProductBatchDTO;
+import com.sh.sh.pos.system.branch.repository.BranchRepository;
+import com.sh.sh.pos.system.product.repository.ProductBatchRepository;
+import com.sh.sh.pos.system.product.repository.ProductRepository;
+import com.sh.sh.pos.system.product.repository.ProductVariantRepository;
+import com.sh.sh.pos.system.supplier.repository.SupplierRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ProductBatchServiceImpl — quantity corrections and lookups")

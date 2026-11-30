@@ -15,10 +15,10 @@ import com.sh.sh.pos.system.enums.GoodsReceiptStatus;
 import com.sh.sh.pos.system.exception.UserException;
 
 
-import com.sh.sh.pos.system.model.goodreceipt.GoodsReceipt;
-import com.sh.sh.pos.system.model.purchasesorder.PurchaseOrder;
-import com.sh.sh.pos.system.model.purchasesorderitem.PurchaseOrderItem;
-import com.sh.sh.pos.system.payload.dto.goodsreceiptdto.GoodsReceiptItemCreateDTO;
+import com.sh.sh.pos.system.goodreceipt.model.GoodsReceipt;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrder;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrderItem;
+import com.sh.sh.pos.system.goodreceipt.dto.GoodsReceiptItemCreateDTO;
 
 /**
  * All business validation for the Goods Receipt module, separated from the

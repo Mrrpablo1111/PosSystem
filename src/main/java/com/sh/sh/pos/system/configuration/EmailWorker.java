@@ -9,13 +9,13 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.sh.sh.pos.system.model.purchasesorder.PurchaseOrder;
-import com.sh.sh.pos.system.model.storemailconfigs.StoreMailConfig;
-import com.sh.sh.pos.system.payload.dto.emaildto.EmailDTO;
-import com.sh.sh.pos.system.repository.purchasesorderrepository.PurchaseOrderRepository;
-import com.sh.sh.pos.system.repository.storemailconfigsrepository.StoreMailConfigRepository;
-import com.sh.sh.pos.system.service.emailservice.DynamicMailSender;
-import com.sh.sh.pos.system.service.purchaseorderspdfservice.PurchaseOrderPdfService;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrder;
+import com.sh.sh.pos.system.store.model.StoreMailConfig;
+import com.sh.sh.pos.system.notification.email.dto.EmailDTO;
+import com.sh.sh.pos.system.purchase.repository.PurchaseOrderRepository;
+import com.sh.sh.pos.system.store.repository.StoreMailConfigRepository;
+import com.sh.sh.pos.system.notification.email.DynamicMailSender;
+import com.sh.sh.pos.system.purchase.service.PurchaseOrderPdfService;
 
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;

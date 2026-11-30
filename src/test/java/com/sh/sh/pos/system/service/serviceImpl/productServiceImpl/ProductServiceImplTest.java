@@ -23,16 +23,16 @@ import org.springframework.security.access.AccessDeniedException;
 import com.sh.sh.pos.system.domain.UserRole;
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.model.category.Category;
-import com.sh.sh.pos.system.model.products.Product;
-import com.sh.sh.pos.system.model.store.Store;
-import com.sh.sh.pos.system.model.user.User;
-import com.sh.sh.pos.system.payload.dto.productdto.ProductDTO;
-import com.sh.sh.pos.system.repository.categoryrepository.CategoryRepository;
-import com.sh.sh.pos.system.repository.productrepository.ProductRepository;
-import com.sh.sh.pos.system.repository.storerepository.StoreRepository;
-import com.sh.sh.pos.system.repository.suppliersrepository.SupplierRepository;
-import com.sh.sh.pos.system.service.serviceimpl.productserviceimpl.ProductServiceImpl;
+import com.sh.sh.pos.system.category.model.Category;
+import com.sh.sh.pos.system.product.model.Product;
+import com.sh.sh.pos.system.store.model.Store;
+import com.sh.sh.pos.system.user.model.User;
+import com.sh.sh.pos.system.product.dto.response.ProductDTO;
+import com.sh.sh.pos.system.category.repository.CategoryRepository;
+import com.sh.sh.pos.system.product.repository.ProductRepository;
+import com.sh.sh.pos.system.store.repository.StoreRepository;
+import com.sh.sh.pos.system.supplier.repository.SupplierRepository;
+import com.sh.sh.pos.system.product.service.ProductServiceImpl;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ProductServiceImpl — uniqueness, lookups, permission checks")

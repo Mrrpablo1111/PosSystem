@@ -13,13 +13,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.sh.sh.pos.system.domain.PurchaseOrderStatus;
-import com.sh.sh.pos.system.model.branch.Branch;
-import com.sh.sh.pos.system.model.products.Product;
-import com.sh.sh.pos.system.model.purchasesorder.PurchaseOrder;
-import com.sh.sh.pos.system.model.purchasesorderitem.PurchaseOrderItem;
-import com.sh.sh.pos.system.model.store.Store;
-import com.sh.sh.pos.system.model.suppliers.Supplier;
-import com.sh.sh.pos.system.service.serviceimpl.purchaseorderspdfserviceimpl.PurchaseOrderPdfServiceImpl;
+import com.sh.sh.pos.system.branch.model.Branch;
+import com.sh.sh.pos.system.product.model.Product;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrder;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrderItem;
+import com.sh.sh.pos.system.store.model.Store;
+import com.sh.sh.pos.system.supplier.model.Supplier;
+import com.sh.sh.pos.system.purchase.service.PurchaseOrderPdfServiceImpl;
 
 class PurchaseOrderPdfServiceImplTest {
 

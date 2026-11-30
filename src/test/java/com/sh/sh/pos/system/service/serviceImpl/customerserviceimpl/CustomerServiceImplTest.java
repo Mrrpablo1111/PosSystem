@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import com.sh.sh.pos.system.customer.service.CustomerServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,11 +20,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-import com.sh.sh.pos.system.model.customer.Customer;
-import com.sh.sh.pos.system.model.price.PriceGroup;
-import com.sh.sh.pos.system.payload.dto.customerdto.CustomerDTO;
-import com.sh.sh.pos.system.repository.customerrepository.CustomerRepository;
-import com.sh.sh.pos.system.repository.pricerepository.PriceGroupRepository;
+import com.sh.sh.pos.system.customer.model.Customer;
+import com.sh.sh.pos.system.price.model.PriceGroup;
+import com.sh.sh.pos.system.customer.dto.CustomerDTO;
+import com.sh.sh.pos.system.customer.repository.CustomerRepository;
+import com.sh.sh.pos.system.price.repository.PriceGroupRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("CustomerServiceImpl — price-group resolution and CRUD")

@@ -5,17 +5,17 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
-import com.sh.sh.pos.system.configuration.emailtemplate.EmailTemplateBuilder;
+import com.sh.sh.pos.system.notification.email.emailtemplate.EmailTemplateBuilder;
 import com.sh.sh.pos.system.domain.EmailType;
-import com.sh.sh.pos.system.model.poemaillogs.POEmailLog;
-import com.sh.sh.pos.system.model.products.ProductBatch;
-import com.sh.sh.pos.system.model.purchasesorder.PurchaseOrder;
-import com.sh.sh.pos.system.model.purchasesorderitem.PurchaseOrderItem;
-import com.sh.sh.pos.system.model.store.Store;
-import com.sh.sh.pos.system.payload.dto.emaildto.EmailDTO;
-import com.sh.sh.pos.system.repository.poemaillogrepository.POEmailLogRepository;
-import com.sh.sh.pos.system.repository.purchasesorderrepository.PurchaseOrderRepository;
-import com.sh.sh.pos.system.service.emailservice.EmailService;
+import com.sh.sh.pos.system.poemaillog.model.POEmailLog;
+import com.sh.sh.pos.system.product.model.ProductBatch;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrder;
+import com.sh.sh.pos.system.purchase.model.PurchaseOrderItem;
+import com.sh.sh.pos.system.store.model.Store;
+import com.sh.sh.pos.system.notification.email.dto.EmailDTO;
+import com.sh.sh.pos.system.poemaillog.repository.POEmailLogRepository;
+import com.sh.sh.pos.system.purchase.repository.PurchaseOrderRepository;
+import com.sh.sh.pos.system.notification.email.service.EmailService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

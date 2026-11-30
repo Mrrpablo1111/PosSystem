@@ -7,7 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import com.sh.sh.pos.system.domain.UserRole;
-import com.sh.sh.pos.system.security.RolePermissions;
+import com.sh.sh.pos.system.security.permission.RolePermissions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;

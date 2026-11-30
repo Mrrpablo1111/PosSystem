@@ -19,14 +19,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.sh.sh.pos.system.domain.UserRole;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.model.category.Category;
-import com.sh.sh.pos.system.model.store.Store;
-import com.sh.sh.pos.system.model.user.User;
-import com.sh.sh.pos.system.payload.dto.categorydto.CategoryDTO;
-import com.sh.sh.pos.system.repository.categoryrepository.CategoryRepository;
-import com.sh.sh.pos.system.repository.storerepository.StoreRepository;
-import com.sh.sh.pos.system.service.serviceimpl.categoryserviceimpl.CategoryServiceImpl;
-import com.sh.sh.pos.system.service.userservice.UserService;
+import com.sh.sh.pos.system.category.model.Category;
+import com.sh.sh.pos.system.store.model.Store;
+import com.sh.sh.pos.system.user.model.User;
+import com.sh.sh.pos.system.category.dto.CategoryDTO;
+import com.sh.sh.pos.system.category.repository.CategoryRepository;
+import com.sh.sh.pos.system.store.repository.StoreRepository;
+import com.sh.sh.pos.system.category.service.CategoryServiceImpl;
+import com.sh.sh.pos.system.user.service.UserService;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("CategoryServiceImpl — permission checks")

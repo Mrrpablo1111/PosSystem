@@ -19,15 +19,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.sh.sh.pos.system.domain.StoreStatus;
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-import com.sh.sh.pos.system.model.store.Store;
-import com.sh.sh.pos.system.model.user.User;
-import com.sh.sh.pos.system.payload.dto.storedto.StoreDTO;
-import com.sh.sh.pos.system.repository.branchrepository.BranchRepository;
-import com.sh.sh.pos.system.repository.storerepository.StoreRepository;
-import com.sh.sh.pos.system.repository.storetyperepository.StoreTypeRepository;
-import com.sh.sh.pos.system.repository.userrepository.UserRepository;
-import com.sh.sh.pos.system.service.serviceimpl.storeserviceimpl.StoreServiceImpl;
-import com.sh.sh.pos.system.service.userservice.UserService;
+import com.sh.sh.pos.system.store.model.Store;
+import com.sh.sh.pos.system.user.model.User;
+import com.sh.sh.pos.system.store.dto.StoreDTO;
+import com.sh.sh.pos.system.branch.repository.BranchRepository;
+import com.sh.sh.pos.system.store.repository.StoreRepository;
+import com.sh.sh.pos.system.store.repository.StoreTypeRepository;
+import com.sh.sh.pos.system.user.repository.UserRepository;
+import com.sh.sh.pos.system.store.service.StoreServiceImpl;
+import com.sh.sh.pos.system.user.service.UserService;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("StoreServiceImpl — regression tests")

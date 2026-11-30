@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import com.sh.sh.pos.system.employee.service.EmployeeServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,13 +24,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import com.sh.sh.pos.system.domain.UserRole;
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.model.branch.Branch;
-import com.sh.sh.pos.system.model.store.Store;
-import com.sh.sh.pos.system.model.user.User;
-import com.sh.sh.pos.system.payload.dto.userdto.UserDTO;
-import com.sh.sh.pos.system.repository.branchrepository.BranchRepository;
-import com.sh.sh.pos.system.repository.storerepository.StoreRepository;
-import com.sh.sh.pos.system.repository.userrepository.UserRepository;
+import com.sh.sh.pos.system.branch.model.Branch;
+import com.sh.sh.pos.system.store.model.Store;
+import com.sh.sh.pos.system.user.model.User;
+import com.sh.sh.pos.system.user.dto.UserDTO;
+import com.sh.sh.pos.system.branch.repository.BranchRepository;
+import com.sh.sh.pos.system.store.repository.StoreRepository;
+import com.sh.sh.pos.system.user.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("EmployeeServiceImpl — role rules, duplicate-email upsert, CRUD")

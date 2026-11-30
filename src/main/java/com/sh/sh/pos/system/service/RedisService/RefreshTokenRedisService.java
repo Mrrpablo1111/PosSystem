@@ -11,7 +11,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
-import com.sh.sh.pos.system.model.session.UserSession;
+import com.sh.sh.pos.system.auth.model.UserSession;
 
 import lombok.extern.slf4j.Slf4j;
 

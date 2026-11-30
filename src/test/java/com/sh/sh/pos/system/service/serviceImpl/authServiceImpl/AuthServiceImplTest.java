@@ -30,20 +30,20 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.sh.sh.pos.system.configuration.JwtProvider;
-import com.sh.sh.pos.system.configuration.emailtemplate.EmailTemplateBuilder;
+import com.sh.sh.pos.system.security.jwt.JwtProvider;
+import com.sh.sh.pos.system.notification.email.emailtemplate.EmailTemplateBuilder;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.model.user.User;
-import com.sh.sh.pos.system.payload.request.LoginDto;
-import com.sh.sh.pos.system.payload.response.AuthResponse;
-import com.sh.sh.pos.system.repository.userrepository.UserRepository;
-import com.sh.sh.pos.system.service.authservice.SmsService;
-import com.sh.sh.pos.system.service.emailservice.EmailService;
+import com.sh.sh.pos.system.user.model.User;
+import com.sh.sh.pos.system.auth.dto.LoginDto;
+import com.sh.sh.pos.system.auth.dto.AuthResponse;
+import com.sh.sh.pos.system.user.repository.UserRepository;
+import com.sh.sh.pos.system.notification.sms.SmsService;
+import com.sh.sh.pos.system.notification.email.service.EmailService;
 import com.sh.sh.pos.system.service.redisservice.JwtBlackListService;
 import com.sh.sh.pos.system.service.redisservice.PasswordResetRedisService;
 import com.sh.sh.pos.system.service.redisservice.RefreshTokenRedisService;
-import com.sh.sh.pos.system.service.serviceimpl.authserviceimpl.AuthServiceImpl;
-import com.sh.sh.pos.system.service.serviceimpl.customeruserimpl.CustomUserImpl;
+import com.sh.sh.pos.system.auth.service.AuthServiceImpl;
+import com.sh.sh.pos.system.customer.service.CustomUserImpl;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AuthServiceImpl - Authentication, OTP, Refresh Token and Logout")
