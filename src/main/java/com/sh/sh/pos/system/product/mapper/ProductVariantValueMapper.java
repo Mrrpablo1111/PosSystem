@@ -1,41 +1,25 @@
 package com.sh.sh.pos.system.product.mapper;
 
-import com.sh.sh.pos.system.product.model.ProductOptionValue;
-import com.sh.sh.pos.system.product.model.ProductVariantValue;
+
+
 import com.sh.sh.pos.system.product.dto.response.ProductVariantValueDTO;
 
-public class ProductVariantValueMapper {
-        private ProductVariantValueMapper() {
-        }
+import com.sh.sh.pos.system.product.model.ProductVariantValue;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 
-        public static ProductVariantValueDTO toDTO(ProductVariantValue value) {
 
-                ProductVariantValueDTO dto = new ProductVariantValueDTO();
+import java.util.List;
 
-                dto.setId(value.getId());
+@Mapper(componentModel = "spring")
+public interface ProductVariantValueMapper {
 
-                dto.setOptionValueId(
-                                value.getOptionValue().getId());
+        @Mapping(target = "optionValueId", source = "optionValue.id")
+        @Mapping(target = "optionName", source = "optionValue.option.name")
+        @Mapping(target = "value", source = "optionValue.value")
+        ProductVariantValueDTO toDTO(ProductVariantValue variantValue);
 
-                dto.setOptionName(
-                                value.getOptionValue()
-                                                .getOption()
-                                                .getName());
-
-                dto.setValue(
-                                value.getOptionValue()
-                                                .getValue());
-
-                return dto;
-        }
-
-        public static ProductVariantValue toEntity(
-                        ProductOptionValue optionValue) {
-
-                ProductVariantValue value = new ProductVariantValue();
-
-                value.setOptionValue(optionValue);
-
-                return value;
-        }
+        List<ProductVariantValueDTO> toDTOList(
+                List<ProductVariantValue> variantValues
+        );
 }

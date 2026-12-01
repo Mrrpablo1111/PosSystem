@@ -1,36 +1,37 @@
 package com.sh.sh.pos.system.product.mapper;
 
+import com.sh.sh.pos.system.product.dto.request.ProductOptionValueCreateRequest;
+import com.sh.sh.pos.system.product.dto.request.ProductOptionValueUpdateRequest;
 import com.sh.sh.pos.system.product.model.ProductOption;
 import com.sh.sh.pos.system.product.model.ProductOptionValue;
 import com.sh.sh.pos.system.product.dto.response.ProductOptionValueDTO;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.NullValuePropertyMappingStrategy;
 
-public class ProductOptionValueMapper {
-    private ProductOptionValueMapper() {}
-    public static ProductOptionValueDTO toDTO(ProductOptionValue value) {
+@Mapper(
+        componentModel = "spring",
+        nullValuePropertyMappingStrategy =
+                NullValuePropertyMappingStrategy.IGNORE
+)
+public interface ProductOptionValueMapper {
 
-        ProductOptionValueDTO dto = new ProductOptionValueDTO();
+    @Mapping(target = "optionId", source = "option.id")
+    ProductOptionValueDTO toDTO(ProductOptionValue value);
 
-        dto.setId(value.getId());
-        dto.setValue(value.getValue());
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "option", source = "option")
+    @Mapping(target = "value", source = "request.value")
+    ProductOptionValue toEntity(
+            ProductOptionValueCreateRequest request,
+            ProductOption option
+    );
 
-        dto.setOptionId(
-                value.getOption() != null
-                        ? value.getOption().getId()
-                        : null);
-
-        return dto;
-    }
-
-    public static ProductOptionValue toEntity(
-            ProductOptionValueDTO dto,
-            ProductOption option) {
-
-        ProductOptionValue value = new ProductOptionValue();
-
-        value.setId(dto.getId());
-        value.setValue(dto.getValue());
-        value.setOption(option);
-
-        return value;
-    }
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "option", ignore = true)
+    void updateEntity(
+            ProductOptionValueUpdateRequest request,
+            @MappingTarget ProductOptionValue value
+    );
 }

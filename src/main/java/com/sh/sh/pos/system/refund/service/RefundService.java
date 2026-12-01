@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-import com.sh.sh.pos.system.exceptions.UserException;
+import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.refund.model.Refund;
 import com.sh.sh.pos.system.refund.dto.RefundDTO;
 

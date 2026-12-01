@@ -4,11 +4,13 @@ import java.util.List;
 
 import com.sh.sh.pos.system.common.request.PageRequestDTO;
 import com.sh.sh.pos.system.common.response.PageResponse;
+import com.sh.sh.pos.system.product.dto.request.ProductRequestDTO;
 import com.sh.sh.pos.system.security.principal.UserPrincipal;
 import com.sh.sh.pos.system.user.model.User;
 import com.sh.sh.pos.system.product.dto.response.ProductDTO;
 
 public interface ProductService {
+
 
 	ProductDTO createProduct(ProductDTO productDTO);
 

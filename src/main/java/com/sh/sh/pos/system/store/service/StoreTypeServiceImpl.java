@@ -3,11 +3,12 @@ package com.sh.sh.pos.system.store.service;
 import java.util.List;
 import java.util.Locale;
 
+import com.sh.sh.pos.system.exception.UserException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-import com.sh.sh.pos.system.exceptions.UserException;
+
 import com.sh.sh.pos.system.store.mapper.StoreTypeMapper;
 import com.sh.sh.pos.system.store.model.StoreType;
 import com.sh.sh.pos.system.store.dto.StoreTypeDTO;

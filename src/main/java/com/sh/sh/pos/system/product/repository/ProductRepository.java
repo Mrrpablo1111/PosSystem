@@ -3,6 +3,8 @@ package com.sh.sh.pos.system.product.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,6 +14,7 @@ import com.sh.sh.pos.system.product.model.Product;
 public interface ProductRepository extends JpaRepository<Product, Long> {
 	
 	List<Product> findByStoreId(Long storeId);
+	Page<Product> findByStoreId(Long storeId, Pageable pageable);
 	  @Query("""
         SELECT p
         FROM Product p
@@ -29,6 +32,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     """)
 	List<Product> searchByKeyword(@Param("storeId") Long storeId, @Param("query") String keyword);
 	boolean existsBySku(String sku);
+
 	boolean existsBySkuAndIdNot(String sku, Long id);
 	boolean existsByBarcodeAndIdNot(String barcode, Long id);
 
@@ -39,6 +43,19 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 	List<Product> findByNameContainingIgnoreCase(String name);
 
     boolean existsByBarcode(String barcode);
+
+	boolean existsByStoreIdAndSku(Long storeId, String sku);
+	boolean existsByStoreIdAndSkuAndIdNot(
+			Long storeId,
+			String sku,
+			Long id
+	);
+	boolean existsByStoreIdAndBarcodeAndIdNot(
+			Long storeId,
+			String barcode,
+			Long id
+	);
+	boolean existsByStoreIdAndBarcode(Long storeId, String barcode);
 
 
 

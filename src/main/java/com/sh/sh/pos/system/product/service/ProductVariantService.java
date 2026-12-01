@@ -2,12 +2,20 @@ package com.sh.sh.pos.system.product.service;
 
 import java.util.List;
 
+import com.sh.sh.pos.system.product.dto.request.ProductVariantUpdateRequestDTO;
+import com.sh.sh.pos.system.product.dto.request.ProductVariantsRequestDTO;
 import com.sh.sh.pos.system.product.dto.response.ProductVariantDTO;
 
 public interface ProductVariantService {
-    ProductVariantDTO create(ProductVariantDTO dto);
+    ProductVariantDTO create(
+            Long productId,
+            ProductVariantsRequestDTO request
+    );
 
-    ProductVariantDTO update(Long id, ProductVariantDTO dto);
+    ProductVariantDTO update(
+            Long id,
+            ProductVariantUpdateRequestDTO request
+    );
 
     ProductVariantDTO get(Long id);
 

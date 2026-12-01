@@ -22,7 +22,6 @@ public interface ProductMapper {
     @Mapping(target = "categoryId", source = "category.id")
     @Mapping(target = "categoryName", source = "category.name")
     @Mapping(target = "storeId", source = "store.id")
-    @Mapping(target = "variants", source = "variants")
     ProductDTO toDTO(Product product);
 
     // RequestDTO to Entity
@@ -55,6 +54,7 @@ public interface ProductMapper {
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "variants", ignore = true)
     @Mapping(target = "options", ignore = true)
+    @Mapping(target = "active", ignore = true)
     void updateEntity(ProductDTO dto,
                       @MappingTarget Product product);
 

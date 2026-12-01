@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.sh.sh.pos.system.exceptions.UserException;
+import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.shiftreport.mapper.ShiftReportMapper;
 import com.sh.sh.pos.system.shiftreport.model.ShiftReport;
 import com.sh.sh.pos.system.shiftreport.dto.ShiftReportDTO;

@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.sh.sh.pos.system.exceptions.UserException;
+import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.category.dto.CategoryDTO;
 import com.sh.sh.pos.system.category.service.CategoryService;
 

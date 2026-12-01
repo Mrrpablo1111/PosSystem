@@ -1,8 +1,13 @@
 package com.sh.sh.pos.system.product.service;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
+import com.sh.sh.pos.system.product.dto.request.ProductVariantUpdateRequestDTO;
+import com.sh.sh.pos.system.product.dto.request.ProductVariantsRequestDTO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,129 +26,290 @@ import com.sh.sh.pos.system.product.repository.ProductVariantRepository;
 import com.sh.sh.pos.system.product.repository.ProductVariantValueRepository;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
 public class ProductVariantServiceImpl implements ProductVariantService {
 
 
-    private static final String SKU_EXISTS = "SKU already exists.";
-    private static final String BARCODE_EXISTS = "Barcode already exists.";
+    private static final String SKU_EXISTS = "SKU already exists in this store.";
+    private static final String BARCODE_EXISTS = "Barcode already exists in this store.";
+
+    private static final String ITEM_CODE_PREFIX = "IC-";
+    private static final String ITEM_CODE_CHARACTERS =
+            "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    private static final int ITEM_CODE_LENGTH = 8;
+
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
     private final ProductOptionValueRepository optionValueRepository;
-    private final ProductVariantValueRepository variantValueRepository;
+    private final ProductVariantMapper variantMapper;
 
-    @Transactional
+    // CREATE VARIANT
     @Override
-    public ProductVariantDTO create(ProductVariantDTO dto) {
-        if (variantRepository.existsBySku(dto.getSku())) {
-            throw new UserException(SKU_EXISTS);
-        }
-        if (dto.getBarcode() != null && variantRepository.existsByBarcode(dto.getBarcode())) {
-            throw new UserException(BARCODE_EXISTS);
-        }
-        if (dto.getItemCode() == null || dto.getItemCode().isBlank()) {
-            dto.setItemCode(generateItemCode());
-        }
-        Product product = productRepository.findById(dto.getProductId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Product not found with id: " + dto.getProductId()));
+    @Transactional
+    public ProductVariantDTO create(
+            Long productId,
+            ProductVariantsRequestDTO request) {
 
-        ProductVariant variant = ProductVariantMapper.toEntity(dto, product);
-        variant.setValues(buildVariantValues(dto.getValues(), variant, product.getId()));
+        Product product = findProductOrThrow(productId);
 
-        return ProductVariantMapper.toDTO(variantRepository.save(variant));
+        // TODO: Verify that the authenticated user is allowed
+        // to manage this product's store before continuing.
+
+        String sku = normalizeRequired(request.getSku());
+        String barcode = normalizeOptional(request.getBarcode());
+
+        validateSkuUnique(product, sku);
+        validateBarcodeUnique(product, barcode);
+
+        ProductVariant variant = variantMapper.toEntity(request, product);
+
+        variant.setSku(sku);
+        variant.setBarcode(barcode);
+        variant.setItemCode(generateItemCode());
+
+        // Resolve and validate option values.
+        variant.setValues(
+                buildVariantValues(
+                        request.getOptionValueIds(),
+                        variant,
+                        product
+                )
+        );
+
+        ProductVariant saved = variantRepository.save(variant);
+
+        return variantMapper.toDTO(saved);
     }
 
-    @Transactional
+    // UPDATE VARIANT
     @Override
-    public ProductVariantDTO update(Long id, ProductVariantDTO dto) {
+    @Transactional
+    public ProductVariantDTO update(
+            Long id,
+            ProductVariantUpdateRequestDTO request) {
+
         ProductVariant variant = findVariantOrThrow(id);
-        if (dto.getSku() != null && !dto.getSku().equals(variant.getSku())
-                && variantRepository.existsBySku(dto.getSku())) {
-            throw new UserException(SKU_EXISTS);
+
+        // TODO: Verify that the authenticated user is allowed
+        // to manage variant.getProduct().getStore().
+
+        Product product = variant.getProduct();
+
+        if (request.getSku() != null) {
+            String sku = normalizeRequired(request.getSku());
+
+            if (variantRepository.existsByStoreIdAndSkuAndIdNot(
+                    product.getStore().getId(),
+                    sku,
+                    variant.getId())) {
+                throw new UserException(SKU_EXISTS);
+            }
         }
-        if (dto.getBarcode() != null && !dto.getBarcode().equals(variant.getBarcode())
-                && variantRepository.existsByBarcode(dto.getBarcode())) {
-            throw new UserException(BARCODE_EXISTS);
+
+        if (request.getBarcode() != null) {
+            String barcode = normalizeOptional(request.getBarcode());
+
+            if (barcode != null
+                    && variantRepository.existsByStoreIdAndBarcodeAndIdNot(
+                    product.getStore().getId(),
+                    barcode,
+                    variant.getId())) {
+                throw new UserException(BARCODE_EXISTS);
+            }
+
+            // Allows the barcode to be cleared with an empty string.
+            variant.setBarcode(barcode);
         }
-        ProductVariantMapper.applyTo(variant, dto);
-        return ProductVariantMapper.toDTO(variantRepository.save(variant));
+
+        variantMapper.updateEntity(request, variant);
+
+        // Keep normalized SKU after mapping.
+        if (request.getSku() != null) {
+            variant.setSku(normalizeRequired(request.getSku()));
+        }
+
+        ProductVariant updated = variantRepository.save(variant);
+
+        return variantMapper.toDTO(updated);
     }
 
+    // GET ONE VARIANT
     @Override
-    @Transactional(readOnly = true)
     public ProductVariantDTO get(Long id) {
-        return ProductVariantMapper.toDTO(findVariantOrThrow(id));
-    }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<ProductVariantDTO> getByProduct(Long productId) {
-        if (!productRepository.existsById(productId)) {
-            throw new ResourceNotFoundException("Product not found with id: " + productId);
-        }
-        return ProductVariantMapper.toDTOList(
-                variantRepository.findByProductIdWithValues(productId)); // ← was findByProductId
-    }
-
-    @Transactional
-    @Override
-    public void delete(Long id) {
         ProductVariant variant = findVariantOrThrow(id);
-        variantValueRepository.deleteByVariantId(id);
-        variantRepository.delete(variant);
+
+        // TODO: Verify that the authenticated user can access its store.
+
+        return variantMapper.toDTO(variant);
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────
+    // GET ALL VARIANTS FOR A PRODUCT
+    @Override
+    public List<ProductVariantDTO> getByProduct(Long productId) {
+
+        Product product = findProductOrThrow(productId);
+
+        // TODO: Verify that the authenticated user can access this product.
+
+        List<ProductVariant> variants =
+                variantRepository.findByProductIdWithValues(product.getId());
+
+        return variantMapper.toDTOList(variants);
+    }
+
+    // SOFT DELETE
+    @Override
+    @Transactional
+    public void delete(Long id) {
+
+        ProductVariant variant = findVariantOrThrow(id);
+
+        // TODO: Verify that the authenticated user can manage its store.
+
+        // Preserve historical sales and inventory references.
+        variant.setActive(false);
+
+        variantRepository.save(variant);
+    }
+
+    // HELPERS
+
+    private Product findProductOrThrow(Long productId) {
+
+        return productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Product not found with id: " + productId
+                ));
+    }
 
     private ProductVariant findVariantOrThrow(Long id) {
+
         return variantRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Variant not found with id: " + id));
+                        "Variant not found with id: " + id
+                ));
     }
 
-    /**
-     * Resolves option-value ids into ProductVariantValue links, verifying each
-     * option value belongs to the given product.
-     */
-    private List<ProductVariantValue> buildVariantValues(
-            List<ProductVariantValueDTO> valueDTOs, ProductVariant variant, Long productId) {
+    private void validateSkuUnique(Product product, String sku) {
 
-        List<ProductVariantValue> variantValues = new ArrayList<>();
-        if (valueDTOs == null || valueDTOs.isEmpty()) {
-            return variantValues;
+        Long storeId = product.getStore().getId();
+
+        if (variantRepository.existsByStoreIdAndSku(storeId, sku)) {
+            throw new UserException(SKU_EXISTS);
+        }
+    }
+
+    private void validateBarcodeUnique(Product product, String barcode) {
+
+        if (barcode == null) {
+            return;
         }
 
-        for (ProductVariantValueDTO valueDTO : valueDTOs) {
-            ProductOptionValue optionValue = optionValueRepository.findById(valueDTO.getOptionValueId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Option value not found with id: " + valueDTO.getOptionValueId()));
+        Long storeId = product.getStore().getId();
 
-            if (!optionValue.getOption().getProduct().getId().equals(productId)) {
-                throw new UserException("Option value does not belong to this product.");
+        if (variantRepository.existsByStoreIdAndBarcode(storeId, barcode)) {
+            throw new UserException(BARCODE_EXISTS);
+        }
+    }
+
+    private List<ProductVariantValue> buildVariantValues(
+            List<Long> optionValueIds,
+            ProductVariant variant,
+            Product product) {
+
+        List<ProductVariantValue> result = new ArrayList<>();
+
+        if (optionValueIds == null || optionValueIds.isEmpty()) {
+            return result;
+        }
+
+        Set<Long> seenValueIds = new HashSet<>();
+        Set<Long> seenOptionIds = new HashSet<>();
+
+        for (Long optionValueId : optionValueIds) {
+
+            if (!seenValueIds.add(optionValueId)) {
+                throw new UserException(
+                        "Duplicate option value ID: " + optionValueId
+                );
+            }
+
+            ProductOptionValue optionValue =
+                    optionValueRepository.findById(optionValueId)
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "Option value not found: " + optionValueId
+                            ));
+
+            if (optionValue.getOption() == null
+                    || optionValue.getOption().getProduct() == null
+                    || !product.getId().equals(
+                    optionValue.getOption().getProduct().getId())) {
+
+                throw new UserException(
+                        "Option value does not belong to this product."
+                );
+            }
+
+            Long optionId = optionValue.getOption().getId();
+
+            if (!seenOptionIds.add(optionId)) {
+                throw new UserException(
+                        "Only one value is allowed for each product option."
+                );
             }
 
             ProductVariantValue variantValue = new ProductVariantValue();
+
             variantValue.setVariant(variant);
             variantValue.setOptionValue(optionValue);
-            variantValues.add(variantValue);
+
+            result.add(variantValue);
         }
-        return variantValues;
+
+        return result;
     }
 
     private String generateItemCode() {
-        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
-        java.security.SecureRandom rnd = new java.security.SecureRandom();
+
         String candidate;
+
         do {
-            StringBuilder sb = new StringBuilder("IC-");
-            for (int i = 0; i < 6; i++)
-                sb.append(chars.charAt(rnd.nextInt(chars.length())));
-            candidate = sb.toString();
-        } while (variantRepository.existsByItemCode(candidate)); // avoid rare collisions
+            StringBuilder code = new StringBuilder(ITEM_CODE_PREFIX);
+
+            for (int i = 0; i < ITEM_CODE_LENGTH; i++) {
+                int index = RANDOM.nextInt(ITEM_CODE_CHARACTERS.length());
+                code.append(ITEM_CODE_CHARACTERS.charAt(index));
+            }
+
+            candidate = code.toString();
+
+        } while (variantRepository.existsByItemCode(candidate));
+
         return candidate;
+    }
+
+    private String normalizeRequired(String value) {
+
+        if (!StringUtils.hasText(value)) {
+            throw new UserException("SKU is required.");
+        }
+
+        return value.trim();
+    }
+
+    private String normalizeOptional(String value) {
+
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+
+        return value.trim();
     }
 }

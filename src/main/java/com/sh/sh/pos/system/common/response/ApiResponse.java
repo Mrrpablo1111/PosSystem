@@ -8,24 +8,24 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.*;
 
 @Getter
-@Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class ApiResponse<T> {
 
     private boolean success;
+
     private String message;
+
     private T data;
+
     private LocalDateTime timestamp;
 
-
-
     /**
-     * Backward-compatible with every existing `new ApiResponse("...")`
-     * call in your current controllers — do not remove.
+     * Creates a successful response containing data.
      */
-    public static <T> ApiResponse<T> success(String message, T data){
+    public static <T> ApiResponse<T> success(String message, T data) {
         return ApiResponse.<T>builder()
                 .success(true)
                 .message(message)
@@ -33,13 +33,26 @@ public class ApiResponse<T> {
                 .timestamp(LocalDateTime.now())
                 .build();
     }
-    public static <T> ApiResponse<T> error(String message) {
-        return ApiResponse.<T>builder()
-                .success(false)
+
+    /**
+     * Creates a successful response without data.
+     */
+    public static ApiResponse<Void> success(String message) {
+        return ApiResponse.<Void>builder()
+                .success(true)
                 .message(message)
-                .data(null)
                 .timestamp(LocalDateTime.now())
                 .build();
     }
 
+    /**
+     * Creates an error response.
+     */
+    public static ApiResponse<Void> error(String message) {
+        return ApiResponse.<Void>builder()
+                .success(false)
+                .message(message)
+                .timestamp(LocalDateTime.now())
+                .build();
+    }
 }

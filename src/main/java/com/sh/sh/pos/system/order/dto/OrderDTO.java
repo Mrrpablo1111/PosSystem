@@ -6,11 +6,7 @@ import java.util.List;
 
 import com.sh.sh.pos.system.domain.OrderStatus;
 import com.sh.sh.pos.system.domain.PaymentType;
-import com.sh.sh.pos.system.customer.model.Customer;
-import com.sh.sh.pos.system.user.dto.UserDTO;
 
-import lombok.Builder;
-import lombok.Data;
 
 
 public record OrderDTO(

@@ -5,14 +5,10 @@ import java.util.List;
 import lombok.Builder;
 import lombok.Data;
 
-@Data
-@Builder
-public class ProductOptionDTO {
-    private Long id;
-
-    private Long productId;
-
-    private String name; // Size, Color, Material
-
-    private List<ProductOptionValueDTO> values;
+public record ProductOptionDTO(
+        Long id,
+        Long productId,
+        String name,
+        List<ProductOptionValueDTO> values
+) {
 }

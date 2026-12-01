@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sh.sh.pos.system.domain.StockTransferStatus;
-import com.sh.sh.pos.system.exceptions.UserException;
+import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.user.model.User;
 import com.sh.sh.pos.system.stock.dto.StockTransferDTO;
 import com.sh.sh.pos.system.stock.service.StockTransferService;
