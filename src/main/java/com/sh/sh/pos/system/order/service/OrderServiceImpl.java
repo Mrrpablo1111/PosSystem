@@ -4,7 +4,18 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import com.sh.sh.pos.system.customer.model.Customer;
+import com.sh.sh.pos.system.customer.repository.CustomerRepository;
+import com.sh.sh.pos.system.order.dto.OrderSummaryDTO;
+import com.sh.sh.pos.system.order.dto.request.OrderCreateRequest;
+import com.sh.sh.pos.system.order.dto.request.OrderItemCreateRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import com.sh.sh.pos.system.domain.OrderStatus;
@@ -25,119 +36,268 @@ import com.sh.sh.pos.system.user.service.UserService;
 
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
-	private final BranchRepository branchRepository;
-	private final UserService userService;
-	private final ProductRepository productRepository;
 	private final OrderRepository orderRepository;
+	private final BranchRepository branchRepository;
+	private final ProductRepository productRepository;
+	private final CustomerRepository customerRepository;
+	private final UserService userService;
+	private final OrderMapper orderMapper;
 
 	@Override
-	public OrderDTO createOrder(OrderDTO orderDTO) throws UserException {
+	@Transactional
+	public OrderDTO createOrder(OrderCreateRequest request) {
+
+		// 1. Get the authenticated cashier.
 		User cashier = userService.getCurrentUser();
 
-		Branch branch = cashier.getBranch();
-		if (branch == null) {
-			throw new UserException("cashier's branch not found");
+		if (cashier == null) {
+			throw new IllegalStateException("Authenticated cashier was not found");
 		}
 
+		// 2. Get the cashier's assigned branch.
+		Branch branch = cashier.getBranch();
+
+		if (branch == null) {
+			throw new IllegalStateException(
+					"The current cashier is not assigned to a branch"
+			);
+		}
+
+		// 3. Validate and load the customer, if supplied.
+		Customer customer = null;
+
+		if (request.customerId() != null) {
+			customer = customerRepository.findById(request.customerId())
+					.orElseThrow(() ->
+							new EntityNotFoundException(
+									"Customer not found: " + request.customerId()
+							)
+					);
+
+			// IMPORTANT:
+			// Add a tenant/store ownership check here once the actual
+			// Customer and Branch ownership relationships are confirmed.
+		}
+
+		// 4. Load all requested products in one database query.
+		List<Long> productIds = request.items().stream()
+				.map(OrderItemCreateRequest::productId)
+				.distinct()
+				.toList();
+
+		Map<Long, Product> productsById = productRepository.findAllById(productIds)
+				.stream()
+				.collect(Collectors.toMap(Product::getId, Function.identity()));
+
+		if (productsById.size() != productIds.size()) {
+			List<Long> missingIds = productIds.stream()
+					.filter(id -> !productsById.containsKey(id))
+					.toList();
+
+			throw new EntityNotFoundException(
+					"Products not found: " + missingIds
+			);
+		}
+
+		// 5. Create the order.
 		Order order = Order.builder()
+				.receiptNumber(generateReceiptNumber())
 				.branch(branch)
 				.cashier(cashier)
-				.customer(orderDTO.getCustomer())
-				.paymentType(orderDTO.getPaymentType())
+				.customer(customer)
+				.paymentType(request.paymentType())
+				.status(OrderStatus.COMPLETED)
+				.totalAmount(BigDecimal.ZERO)
+				.taxAmount(BigDecimal.ZERO)
+				.discountAmount(BigDecimal.ZERO)
+				.grandTotal(BigDecimal.ZERO)
 				.build();
 
-		List<OrderItem> orderItems = orderDTO
-				.getItems()
-				.stream()
-				.map(itemDTO -> {
-					Product product = productRepository.findById(itemDTO.getProductId()).orElseThrow(
-							() -> new EntityNotFoundException("product not found"));
-					return OrderItem.builder()
-							.product(product)
-							.quantity(itemDTO.getQuantity())
-							.price(product.getSellingPrice().multiply(BigDecimal.valueOf(itemDTO.getQuantity())))
-							.order(order)
-							.build();
+		// 6. Calculate item prices on the server.
+		BigDecimal subtotal = BigDecimal.ZERO;
 
-				}).toList();
-		BigDecimal total = orderItems.stream().map(OrderItem::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
-		order.setTotalAmount(total);
-		order.setItems(orderItems);
-		return OrderMapper.toDTO(orderRepository.save(order));
+		for (OrderItemCreateRequest itemRequest : request.items()) {
+
+			Product product = productsById.get(itemRequest.productId());
+
+			if (product.getSellingPrice() == null
+					|| product.getSellingPrice().compareTo(BigDecimal.ZERO) < 0) {
+				throw new IllegalStateException(
+						"Product has an invalid selling price: " + product.getId()
+				);
+			}
+
+			BigDecimal unitPrice = product.getSellingPrice();
+
+			BigDecimal lineTotal = unitPrice.multiply(
+					BigDecimal.valueOf(itemRequest.quantity())
+			);
+
+			OrderItem orderItem = OrderItem.builder()
+					.product(product)
+					.quantity(itemRequest.quantity())
+					.unitPrice(unitPrice)
+					.lineTotal(lineTotal)
+					.build();
+
+			order.addItem(orderItem);
+
+			subtotal = subtotal.add(lineTotal);
+		}
+
+		// 7. Calculate order totals.
+		// Tax and discount policies should be added as separate services
+		// when your business rules are defined.
+		BigDecimal tax = BigDecimal.ZERO;
+		BigDecimal discount = BigDecimal.ZERO;
+
+		BigDecimal grandTotal = subtotal
+				.add(tax)
+				.subtract(discount);
+
+		if (grandTotal.compareTo(BigDecimal.ZERO) < 0) {
+			throw new IllegalStateException("Order total cannot be negative");
+		}
+
+		order.setTotalAmount(subtotal);
+		order.setTaxAmount(tax);
+		order.setDiscountAmount(discount);
+		order.setGrandTotal(grandTotal);
+
+		// 8. Save the order and its items in one transaction.
+		Order savedOrder = orderRepository.save(order);
+
+		return orderMapper.toDTO(savedOrder);
 	}
 
 	@Override
 	public OrderDTO getOrderById(Long id) {
 
-		return orderRepository.findById(id)
-				.map(OrderMapper::toDTO)
-				.orElseThrow(
-						() -> new EntityNotFoundException("order not found with id" + id));
-	}
-
-	@Override
-	public List<OrderDTO> getOrdersByBranch(Long branchId, Long customerId, Long cashierId, PaymentType paymentType,
-			OrderStatus status) {
-
-		return orderRepository.findByBranchId(branchId).stream()
-				.filter(order -> customerId == null
-						|| (order.getCustomer() != null &&
-								order.getCustomer().getId().equals(customerId)))
-				.filter(order -> cashierId == null
-						|| (order.getCashier() != null &&
-								order.getCashier().getId().equals(cashierId)))
-				.filter(order -> paymentType == null ||
-						order.getPaymentType() == paymentType)
-
-				.map(OrderMapper::toDTO)
-				.sorted((o1, o2) -> o2.getCreatedAt().compareTo(o1.getCreatedAt()))
-				.toList();
-	}
-
-	@Override
-	public List<OrderDTO> getOrdersByCashier(Long cashierId) {
-		return orderRepository.findByCashierId(cashierId).stream().map(OrderMapper::toDTO).toList();
-	}
-
-	@Override
-	public void deleteOrder(Long id) {
-		if (!orderRepository.existsById(id)) {
-			throw new EntityNotFoundException("Order not found");
+		if (id == null || id <= 0) {
+			throw new IllegalArgumentException("Invalid order ID");
 		}
-		orderRepository.deleteById(id);
 
+		Order order = orderRepository.findById(id)
+				.orElseThrow(() ->
+						new EntityNotFoundException("Order not found: " + id)
+				);
+
+		// IMPORTANT:
+		// Verify that the authenticated user is allowed to access
+		// this order's branch before returning it.
+
+		return orderMapper.toDTO(order);
 	}
 
 	@Override
-	public List<OrderDTO> getTodayOrdersByBranch(Long branchId) {
-		LocalDate today = LocalDate.now();
-		LocalDateTime start = today.atStartOfDay();
+	public Page<OrderSummaryDTO> getOrdersByBranch(
+			Long branchId,
+			Long customerId,
+			Long cashierId,
+			PaymentType paymentType,
+			OrderStatus status,
+			LocalDateTime from,
+			LocalDateTime to,
+			Pageable pageable) {
 
-		LocalDateTime end = today.plusDays(1).atStartOfDay();
+		validateHistoryRequest(branchId, from, to, pageable);
 
-		return orderRepository.findByBranchIdAndCreatedAtBetween(branchId, start, end).stream().map(OrderMapper::toDTO)
-				.toList();
-	}
-
-	@Override
-	public List<OrderDTO> getOrdersByCustomerId(Long customerId) {
-		List<Order> orders = orderRepository.findByCustomerId(customerId);
-		return orders.stream().map(OrderMapper::toDTO).toList();
-	}
-
-	@Override
-	public List<OrderDTO> getTop5RecentOrdersByBranchId(Long branchId) {
 		if (!branchRepository.existsById(branchId)) {
-			throw new ResourceNotFoundException("Branch not found with id: " + branchId);
+			throw new EntityNotFoundException(
+					"Branch not found: " + branchId
+			);
 		}
 
-		List<Order> orders = orderRepository.findTop5ByBranchIdOrderByCreatedAtDesc(branchId);
-		return orders.stream().map(OrderMapper::toDTO).toList();
+		// IMPORTANT:
+		// Verify the current user's permission to access this branch.
+		// A branch ID supplied in a URL is not proof of authorization.
+
+		return orderRepository.findOrderSummaries(
+				branchId,
+				customerId,
+				cashierId,
+				paymentType,
+				status,
+				from,
+				to,
+				pageable
+		);
+	}
+
+	@Override
+	@Transactional
+	public void deleteOrder(Long id) {
+
+		if (id == null || id <= 0) {
+			throw new IllegalArgumentException("Invalid order ID");
+		}
+
+		Order order = orderRepository.findById(id)
+				.orElseThrow(() ->
+						new EntityNotFoundException("Order not found: " + id)
+				);
+
+		// Never physically delete a completed financial transaction.
+		// Use an auditable cancellation/refund workflow instead.
+		if (order.getStatus() == OrderStatus.COMPLETED) {
+			throw new IllegalStateException(
+					"Completed orders cannot be deleted. Use the cancellation or refund process."
+			);
+		}
+
+		// IMPORTANT:
+		// Verify the current user's permission to modify this order.
+
+		orderRepository.delete(order);
+	}
+
+	private void validateHistoryRequest(
+			Long branchId,
+			LocalDateTime from,
+			LocalDateTime to,
+			Pageable pageable) {
+
+		if (branchId == null || branchId <= 0) {
+			throw new IllegalArgumentException("Invalid branch ID");
+		}
+
+		if (from == null || to == null) {
+			throw new IllegalArgumentException(
+					"Both start and end dates are required"
+			);
+		}
+
+		if (!from.isBefore(to)) {
+			throw new IllegalArgumentException(
+					"Start date must be earlier than end date"
+			);
+		}
+
+		if (pageable == null || pageable.isUnpaged()) {
+			throw new IllegalArgumentException(
+					"Order history must use pagination"
+			);
+		}
+
+		if (pageable.getPageSize() > 100) {
+			throw new IllegalArgumentException(
+					"Page size cannot exceed 100"
+			);
+		}
+	}
+
+	private String generateReceiptNumber() {
+		return "ORD-" + UUID.randomUUID()
+				.toString()
+				.replace("-", "")
+				.substring(0, 16)
+				.toUpperCase();
 	}
 
 }

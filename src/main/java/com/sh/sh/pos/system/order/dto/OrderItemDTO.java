@@ -8,22 +8,14 @@ import com.sh.sh.pos.system.product.dto.response.ProductDTO;
 import lombok.Builder;
 import lombok.Data;
 
-@Data
-@Builder
-public class OrderItemDTO {
-	private Long id;
-	
-	private Integer quantity;
-	
-	private BigDecimal price;
-	
-	
-	private ProductDTO product;
-	
-	private Long productId;
-	
-	private Long orderId;  
-	
-	
+
+public record OrderItemDTO(
+		Long id,
+		Long productId,
+		Integer quantity,
+		BigDecimal unitPrice,
+		BigDecimal lineTotal,
+		ProductDTO product
+) {
 }
   
