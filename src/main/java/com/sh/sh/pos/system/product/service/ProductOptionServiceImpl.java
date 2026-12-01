@@ -2,6 +2,12 @@ package com.sh.sh.pos.system.product.service;
 
 import java.util.List;
 
+import com.sh.sh.pos.system.exception.UserException;
+import com.sh.sh.pos.system.product.dto.request.ProductOptionCreateRequest;
+import com.sh.sh.pos.system.product.dto.request.ProductOptionUpdateRequest;
+import com.sh.sh.pos.system.product.model.ProductOptionValue;
+import com.sh.sh.pos.system.product.repository.ProductVariantValueRepository;
+import com.sh.sh.pos.system.security.util.SecurityUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,56 +20,172 @@ import com.sh.sh.pos.system.product.repository.ProductOptionRepository;
 import com.sh.sh.pos.system.product.repository.ProductRepository;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class ProductOptionServiceImpl implements ProductOptionService {
 
-    private final ProductOptionRepository optionRepository;
+    private final ProductOptionRepository productOptionRepository;
     private final ProductRepository productRepository;
+    private final ProductVariantValueRepository productVariantValueRepository;
 
+    private final ProductOptionMapper productOptionMapper;
+    private final SecurityUtil securityUtil;
+
+    /**
+     * Create a new option for a product.
+     */
     @Override
-    @Transactional
-    public ProductOptionDTO create(ProductOptionDTO productOptionDTO) {
-        Product product = productRepository.findById(productOptionDTO.getProductId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Product not found with id: " + productOptionDTO.getProductId()));
+    public ProductOptionDTO create(ProductOptionCreateRequest request) {
 
-        ProductOption option = ProductOptionMapper.toEntity(productOptionDTO, product);
+        Product product = findProductOrThrow(request.productId());
 
-        return ProductOptionMapper.toDTO(optionRepository.save(option));
+        // Verify that the current user can access this product's store.
+        securityUtil.checkAuthority(product);
+
+        String normalizedName = normalizeName(request.name());
+
+        // Option names must be unique within the same product.
+        if (productOptionRepository.existsByProduct_IdAndNameIgnoreCase(
+                product.getId(),
+                normalizedName
+        )) {
+            throw new UserException(
+                    "An option with this name already exists for this product"
+            );
+        }
+
+        ProductOption option = productOptionMapper.toEntity(
+                new ProductOptionCreateRequest(product.getId(), normalizedName),
+                product
+        );
+
+        ProductOption savedOption = productOptionRepository.save(option);
+
+        return productOptionMapper.toDTO(savedOption);
     }
 
+    /**
+     * Update an existing option.
+     *
+     * The option cannot be moved to another product.
+     */
     @Override
-    @Transactional
-    public ProductOptionDTO update(Long id, ProductOptionDTO productOptionDTO) {
-        ProductOption option = findOptionOrThrow(id);
+    public ProductOptionDTO update(
+            Long optionId,
+            ProductOptionUpdateRequest request
+    ) {
 
-        option.setName(productOptionDTO.getName());
+        ProductOption option = findOptionOrThrow(optionId);
 
-        return ProductOptionMapper.toDTO(optionRepository.save(option));
+        securityUtil.checkAuthority(option.getProduct());
+
+        String normalizedName = normalizeName(request.name());
+
+        boolean duplicate = productOptionRepository
+                .existsByProduct_IdAndNameIgnoreCaseAndIdNot(
+                        option.getProduct().getId(),
+                        normalizedName,
+                        option.getId()
+                );
+
+        if (duplicate) {
+            throw new UserException(
+                    "An option with this name already exists for this product"
+            );
+        }
+
+        productOptionMapper.updateEntity(
+                new ProductOptionUpdateRequest(normalizedName),
+                option
+        );
+
+        ProductOption updatedOption = productOptionRepository.save(option);
+
+        return productOptionMapper.toDTO(updatedOption);
     }
 
+    /**
+     * Delete an option and its values.
+     *
+     * Deletion is rejected if any of its values are used by product variants.
+     */
     @Override
-    @Transactional
-    public void delete(Long id) {
-        optionRepository.delete(findOptionOrThrow(id));
+    public void delete(Long optionId) {
+
+        ProductOption option = findOptionOrThrow(optionId);
+
+        securityUtil.checkAuthority(option.getProduct());
+
+        for (ProductOptionValue value : option.getValues()) {
+
+            boolean isUsedByVariant =
+                    productVariantValueRepository.existsByOptionValue_Id(
+                            value.getId()
+                    );
+
+            if (isUsedByVariant) {
+                throw new UserException(
+                        "Cannot delete this option because one or more values "
+                                + "are used by product variants"
+                );
+            }
+        }
+
+        // ProductOption has cascade = ALL and orphanRemoval = true.
+        // Its values will be deleted together with the option.
+        productOptionRepository.delete(option);
     }
 
+    /**
+     * Get all options belonging to a product.
+     */
     @Override
     @Transactional(readOnly = true)
     public List<ProductOptionDTO> findByProduct(Long productId) {
-        return optionRepository.findByProductId(productId)
-                .stream()
-                .map(ProductOptionMapper::toDTO)
-                .toList();
+
+        Product product = findProductOrThrow(productId);
+
+        securityUtil.checkAuthority(product);
+
+        List<ProductOption> options =
+                productOptionRepository.findAllWithValuesByProductId(productId);
+
+        return productOptionMapper.toDTOList(options);
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────
+    // --------------------------------------------------
+    // Private helper methods
+    // --------------------------------------------------
 
-    private ProductOption findOptionOrThrow(Long id) {
-        return optionRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Option not found with id: " + id));
+    private Product findProductOrThrow(Long productId) {
+
+        return productRepository.findById(productId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Product not found with ID: " + productId
+                        )
+                );
+    }
+
+    private ProductOption findOptionOrThrow(Long optionId) {
+
+        return productOptionRepository.findById(optionId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Product option not found with ID: " + optionId
+                        )
+                );
+    }
+
+    private String normalizeName(String name) {
+
+        if (!StringUtils.hasText(name)) {
+            throw new UserException("Option name cannot be empty");
+        }
+
+        return name.trim();
     }
 }

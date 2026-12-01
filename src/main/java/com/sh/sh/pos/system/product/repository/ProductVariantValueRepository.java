@@ -10,6 +10,9 @@ public interface ProductVariantValueRepository
         extends JpaRepository<ProductVariantValue, Long> {
 
     List<ProductVariantValue> findByVariantId(Long variantId);
-    void deleteByVariantId(Long variantId);
 
+    /**
+     * Check whether an option value is being used by any product variant.
+     */
+    boolean existsByOptionValue_Id(Long optionValueId);
 }

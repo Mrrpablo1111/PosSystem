@@ -1,6 +1,7 @@
 package com.sh.sh.pos.system.product.service;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import com.sh.sh.pos.system.common.request.PageRequestDTO;
 import com.sh.sh.pos.system.common.response.PageResponse;
@@ -35,206 +36,391 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ProductServiceImpl implements ProductService {
 
-	private final ProductRepository productRepository;
-	private final StoreRepository storeRepository;
-	private final SupplierRepository supplierRepository;
-	private final CategoryRepository categoryRepository;
-	private final ProductMapper productMapper;
-	private final SecurityUtil securityUtil;
+    private final ProductRepository productRepository;
+    private final StoreRepository storeRepository;
+    private final SupplierRepository supplierRepository;
+    private final CategoryRepository categoryRepository;
+    private final ProductMapper productMapper;
+    private final SecurityUtil securityUtil;
 
-	@Override
-	@Transactional
-	public ProductDTO createProduct(ProductDTO productDTO) {
-		Store store = getAuthorizedStore(productDTO.getStoreId());
-		validateSkuUnique(productDTO.getSku(), null);
-		validateBarcodeUnique(productDTO.getBarcode(), null);
+    // ---------------------------------------------------------
+    // CREATE
+    // ---------------------------------------------------------
 
-		Store store = findStore(productDTO.getStoreId());
-		checkAuthority(store, user);
+    @Override
+    @Transactional
+    public ProductDTO createProduct(ProductDTO productDTO) {
 
-		Category category = findCategory(productDTO.getCategoryId());
-		Supplier supplier = resolveSupplier(productDTO.getSupplierId());
+        if (productDTO.getStoreId() == null) {
+            throw new UserException("Store ID is required.");
+        }
 
-		Product saved = productRepository.save(
-				ProductMapper.toEntity(productDTO, store, supplier, category));
-		return ProductMapper.toDTO(saved);
-	}
+        // Load the store and verify that the current user can access it.
+        Store store = getAuthorizedStore(productDTO.getStoreId());
 
-	@Override
-	@Transactional(readOnly = true)
-	public ProductDTO getProductById(Long id) {
-		return ProductMapper.toDTO(findProduct(id));
-	}
+        validateSkuUnique(productDTO.getSku(), null);
+        validateBarcodeUnique(productDTO.getBarcode(), null);
 
-	@Override
-	public PageResponse<ProductDTO> getAllProducts(PageRequestDTO request) {
-		Pageable pageable = PageableUtil.create(
-				request.getPage(),
-				request.getSize(),
-				request.getSortBy(),
-				request.getDirection()
-		);
+        Category category = resolveCategory(productDTO.getCategoryId());
+        Supplier supplier = resolveSupplier(productDTO.getSupplierId());
 
-		Page<Product> products = productRepository.findAll(pageable);
-		Page<ProductDTO> productDTOs = products.map(productMapper::toDTO);
-		return PageResponse.from(productDTOs);
-	}
+        Product product = productMapper.toEntity(
+                productDTO,
+                store,
+                category,
+                supplier
+        );
 
-	@Override
-	public ProductDTO getProductByBarcode(String barcode) {
-		Product product = productRepository.findByBarcode(barcode)
-				.orElseThrow(() -> new ResourceNotFoundException(
-						"Product not found for barcode: " + barcode));
-		return ProductMapper.toDTO(product);
-	}
+        Product savedProduct = productRepository.save(product);
 
-	@Override
-	@Transactional
-	public List<ProductDTO> getProductByStoreId(Long storeId) {
-		return productRepository.findByStoreId(storeId)
-				.stream()
-				.map(ProductMapper::toDTO)
-				.toList();
-	}
+        return productMapper.toDTO(savedProduct);
+    }
 
-	@Override
-	@Transactional(readOnly = true)
-	public List<ProductDTO> searchBykeyword(Long storeId, String keyword) {
-		return productRepository.searchByKeyword(storeId, keyword)
-				.stream()
-				.map(ProductMapper::toDTO)
-				.toList();
-	}
+    // ---------------------------------------------------------
+    // GET BY ID
+    // ---------------------------------------------------------
 
-	@Override
-	@Transactional
-	public ProductDTO updateProduct(Long id, ProductDTO productDTO, User user) {
-		Product product = findProduct(id);
-		checkAuthority(product.getStore(), user);
+    @Override
+    public ProductDTO getProductById(Long id) {
 
-		// Uniqueness is enforced whenever a non-null SKU/barcode is submitted,
-		// even if the value is the same as the current record. This keeps the
-		// update contract consistent with the repository validation and tests.
-		if (productDTO.getSku() != null) {
-			validateSkuUnique(productDTO.getSku(), id);
-		}
-		if (productDTO.getBarcode() != null) {
-			validateBarcodeUnique(productDTO.getBarcode(), id);
-		}
+        Product product = findProduct(id);
 
-		// ── Partial update: null = "keep the current value" ────────────────
-		// A client that omits a field never wipes it, and NOT NULL columns
-		// (like active) can no longer be nulled by an incomplete payload.
-		applyIfPresent(productDTO.getName(), product::setName);
-		applyIfPresent(productDTO.getDescription(), product::setDescription);
-		applyIfPresent(productDTO.getSku(), product::setSku);
-		applyIfPresent(productDTO.getBarcode(), product::setBarcode);
-		applyIfPresent(productDTO.getImage(), product::setImage);
-		applyIfPresent(productDTO.getMrp(), product::setMrp);
-		applyIfPresent(productDTO.getSellingPrice(), product::setSellingPrice);
-		applyIfPresent(productDTO.getCostPrice(), product::setCostPrice);
-		applyIfPresent(productDTO.getBrand(), product::setBrand);
-		applyIfPresent(productDTO.getDefaultReorderLevel(), product::setDefaultReorderLevel);
-		applyIfPresent(productDTO.getActive(), product::setActive);
-		applyIfPresent(productDTO.getWeight(), product::setWeight);
+        // A user must not read another store's product.
+        checkAuthority(product.getStore());
 
-		if (productDTO.getUnit() != null && !productDTO.getUnit().isBlank()) {
-			try {
-				product.setUnit(UnitType.valueOf(productDTO.getUnit().toUpperCase()));
-			} catch (IllegalArgumentException e) {
-				throw new UserException("Invalid unit type: '" + productDTO.getUnit()
-						+ "'. Valid values: " + java.util.Arrays.toString(UnitType.values()));
-			}
-		}
+        return productMapper.toDTO(product);
+    }
 
-		// ── Relations ──────────────────────────────────────────────────────
-		// supplierId null = "leave supplier as is". If the UI ever needs a
-		// "remove supplier" action, expose it explicitly (e.g. a dedicated
-		// endpoint or a clearSupplier flag) rather than treating null as clear.
-		if (productDTO.getSupplierId() != null) {
-			product.setSupplier(resolveSupplier(productDTO.getSupplierId()));
-		}
-		if (productDTO.getCategoryId() != null) {
-			product.setCategory(findCategory(productDTO.getCategoryId()));
-		}
+    // ---------------------------------------------------------
+    // GET ALL PRODUCTS
+    // ---------------------------------------------------------
 
-		return ProductMapper.toDTO(productRepository.save(product));
-	}
+    @Override
+    public PageResponse<ProductDTO> getAllProducts(PageRequestDTO request) {
 
-	/** Applies a value to a setter only when the value is non-null. */
-	private static <T> void applyIfPresent(T value, java.util.function.Consumer<T> setter) {
-		if (value != null) {
-			setter.accept(value);
-		}
-	}
+        Store store = getCurrentStore();
 
-	@Override
-	@Transactional
-	public void deleteProduct(Long id, User user) {
-		Product product = findProduct(id);
-		checkAuthority(product.getStore(), user);
-		productRepository.delete(product);
-	}
+        Pageable pageable = PageableUtil.create(
+                request.getPage(),
+                request.getSize(),
+                request.getSortBy(),
+                request.getDirection()
+        );
 
-	// ── Authorization ─────────────────────────────────────────────────────
+        // Important: never use findAll(pageable) for a multi-tenant
+        // product listing because it returns products from every store.
+        Page<Product> products = productRepository.findByStoreId(
+                store.getId(),
+                pageable
+        );
 
-	private void checkAuthority(Store store, User user) {
-		boolean isManager = user.getRole() == UserRole.ROLE_STORE_MANAGER
-				&& user.getStore() != null
-				&& user.getStore().getId().equals(store.getId());
+        Page<ProductDTO> productDTOs = products.map(productMapper::toDTO);
 
-		boolean isAdmin = user.getRole() == UserRole.ROLE_STORE_ADMIN
-				&& store.getStoreAdmin() != null
-				&& store.getStoreAdmin().getId().equals(user.getId());
+        return PageResponse.from(productDTOs);
+    }
 
-		if (!isManager && !isAdmin) {
-			throw new AccessDeniedException("You are not authorized to manage this store.");
-		}
-	}
+    // ---------------------------------------------------------
+    // GET BY BARCODE
+    // ---------------------------------------------------------
 
-	// ── Private helpers ───────────────────────────────────────────────────
+    @Override
+    public ProductDTO getProductByBarcode(String barcode) {
 
-	private void validateSkuUnique(String sku, Long excludeId) {
-		boolean exists = excludeId == null
-				? productRepository.existsBySku(sku)
-				: productRepository.existsBySkuAndIdNot(sku, excludeId);
-		if (exists) {
-			throw new UserException("SKU already exists: " + sku);
-		}
-	}
+        if (barcode == null || barcode.isBlank()) {
+            throw new UserException("Barcode is required.");
+        }
 
-	private void validateBarcodeUnique(String barcode, Long excludeId) {
-		if (barcode == null) {
-			return;
-		}
-		boolean exists = excludeId == null
-				? productRepository.findByBarcode(barcode).isPresent()
-				: productRepository.existsByBarcodeAndIdNot(barcode, excludeId);
-		if (exists) {
-			throw new UserException("Barcode already exists: " + barcode);
-		}
-	}
+        Product product = productRepository.findByBarcode(barcode.trim())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Product not found for barcode: " + barcode
+                ));
 
-	private Product findProduct(Long id) {
-		return productRepository.findById(id)
-				.orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
-	}
+        checkAuthority(product.getStore());
 
-	private Store findStore(Long storeId) {
-		return storeRepository.findById(storeId)
-				.orElseThrow(() -> new ResourceNotFoundException("Store not found with id: " + storeId));
-	}
+        return productMapper.toDTO(product);
+    }
 
-	private Category findCategory(Long categoryId) {
-		return categoryRepository.findById(categoryId)
-				.orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + categoryId));
-	}
+    // ---------------------------------------------------------
+    // GET PRODUCTS BY STORE
+    // ---------------------------------------------------------
 
-	private Supplier resolveSupplier(Long supplierId) {
-		if (supplierId == null) {
-			return null;
-		}
-		return supplierRepository.findById(supplierId)
-				.orElseThrow(() -> new ResourceNotFoundException("Supplier not found with id: " + supplierId));
-	}
+    @Override
+    public List<ProductDTO> getProductByStoreId(Long storeId) {
+
+        Store store = getAuthorizedStore(storeId);
+
+        return productRepository.findByStoreId(store.getId())
+                .stream()
+                .map(productMapper::toDTO)
+                .toList();
+    }
+
+    // ---------------------------------------------------------
+    // SEARCH
+    // ---------------------------------------------------------
+
+    @Override
+    public List<ProductDTO> searchBykeyword(Long storeId, String keyword) {
+
+        Store store = getAuthorizedStore(storeId);
+
+        if (keyword == null || keyword.isBlank()) {
+            return List.of();
+        }
+
+        return productRepository.searchByKeyword(
+                        store.getId(),
+                        keyword.trim()
+                )
+                .stream()
+                .map(productMapper::toDTO)
+                .toList();
+    }
+
+    // ---------------------------------------------------------
+    // UPDATE
+    // ---------------------------------------------------------
+
+    @Override
+    @Transactional
+    public ProductDTO updateProduct(Long id, ProductDTO productDTO) {
+
+        Product product = findProduct(id);
+
+        // Verify access to the product's existing store.
+        checkAuthority(product.getStore());
+
+        // Do not allow an update to move a product to another store.
+        if (productDTO.getStoreId() != null
+                && !productDTO.getStoreId().equals(product.getStore().getId())) {
+            throw new AccessDeniedException(
+                    "You cannot move a product to another store."
+            );
+        }
+
+        // Validate only when the client submits a value.
+        if (productDTO.getSku() != null) {
+            validateSkuUnique(productDTO.getSku(), id);
+        }
+
+        if (productDTO.getBarcode() != null) {
+            validateBarcodeUnique(productDTO.getBarcode(), id);
+        }
+
+        // Null means: keep the existing value.
+        applyIfPresent(productDTO.getName(), product::setName);
+        applyIfPresent(productDTO.getDescription(), product::setDescription);
+        applyIfPresent(productDTO.getSku(), product::setSku);
+        applyIfPresent(productDTO.getBarcode(), product::setBarcode);
+        applyIfPresent(productDTO.getImage(), product::setImage);
+        applyIfPresent(productDTO.getMrp(), product::setMrp);
+        applyIfPresent(productDTO.getSellingPrice(), product::setSellingPrice);
+        applyIfPresent(productDTO.getCostPrice(), product::setCostPrice);
+        applyIfPresent(productDTO.getBrand(), product::setBrand);
+        applyIfPresent(
+                productDTO.getDefaultReorderLevel(),
+                product::setDefaultReorderLevel
+        );
+        applyIfPresent(productDTO.getActive(), product::setActive);
+        applyIfPresent(productDTO.getWeight(), product::setWeight);
+
+        // Convert the submitted unit to the entity enum.
+        if (productDTO.getUnit() != null
+                && !productDTO.getUnit().isBlank()) {
+
+            try {
+                product.setUnit(
+                        UnitType.valueOf(
+                                productDTO.getUnit().trim().toUpperCase()
+                        )
+                );
+            } catch (IllegalArgumentException exception) {
+                throw new UserException(
+                        "Invalid unit type: " + productDTO.getUnit()
+                                + ". Valid values: "
+                                + java.util.Arrays.toString(UnitType.values())
+                );
+            }
+        }
+
+        // Update relationships only when IDs are provided.
+        if (productDTO.getCategoryId() != null) {
+            product.setCategory(
+                    findCategory(productDTO.getCategoryId())
+            );
+        }
+
+        if (productDTO.getSupplierId() != null) {
+            product.setSupplier(
+                    resolveSupplier(productDTO.getSupplierId())
+            );
+        }
+
+        Product updatedProduct = productRepository.save(product);
+
+        return productMapper.toDTO(updatedProduct);
+    }
+
+    // ---------------------------------------------------------
+    // DELETE (SOFT DELETE)
+    // ---------------------------------------------------------
+
+    @Override
+    @Transactional
+    public void deleteProduct(Long id) {
+
+        Product product = findProduct(id);
+
+        checkAuthority(product.getStore());
+
+        // Preserve product history for orders and stock movements.
+        product.setActive(false);
+
+        productRepository.save(product);
+    }
+
+    // ---------------------------------------------------------
+    // AUTHORIZATION
+    // ---------------------------------------------------------
+
+    private User getCurrentUser() {
+        return securityUtil.getCurrentUser();
+    }
+
+    private Store getCurrentStore() {
+
+        User user = getCurrentUser();
+
+        if (user.getStore() == null) {
+            throw new AccessDeniedException(
+                    "Your account is not assigned to a store."
+            );
+        }
+
+        return user.getStore();
+    }
+
+    private Store getAuthorizedStore(Long storeId) {
+
+        Store store = findStore(storeId);
+
+        checkAuthority(store);
+
+        return store;
+    }
+
+    private void checkAuthority(Store store) {
+
+        User user = getCurrentUser();
+
+        boolean isStoreAdmin =
+                user.getRole() == UserRole.ROLE_STORE_ADMIN
+                        && store.getStoreAdmin() != null
+                        && store.getStoreAdmin().getId().equals(user.getId());
+
+        boolean isStoreManager =
+                user.getRole() == UserRole.ROLE_STORE_MANAGER
+                        && user.getStore() != null
+                        && user.getStore().getId().equals(store.getId());
+
+        if (!isStoreAdmin && !isStoreManager) {
+            throw new AccessDeniedException(
+                    "You are not authorized to access this store."
+            );
+        }
+    }
+
+    // ---------------------------------------------------------
+    // VALIDATION
+    // ---------------------------------------------------------
+
+    private void validateSkuUnique(String sku, Long excludeId) {
+
+        if (sku == null || sku.isBlank()) {
+            return;
+        }
+
+        boolean exists = excludeId == null
+                ? productRepository.existsBySku(sku)
+                : productRepository.existsBySkuAndIdNot(sku, excludeId);
+
+        if (exists) {
+            throw new UserException("SKU already exists: " + sku);
+        }
+    }
+
+    private void validateBarcodeUnique(String barcode, Long excludeId) {
+
+        if (barcode == null || barcode.isBlank()) {
+            return;
+        }
+
+        boolean exists = excludeId == null
+                ? productRepository.existsByBarcode(barcode)
+                : productRepository.existsByBarcodeAndIdNot(
+                barcode,
+                excludeId
+        );
+
+        if (exists) {
+            throw new UserException("Barcode already exists: " + barcode);
+        }
+    }
+
+    // ---------------------------------------------------------
+    // PRIVATE HELPERS
+    // ---------------------------------------------------------
+
+    private Product findProduct(Long id) {
+
+        return productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Product not found with id: " + id
+                ));
+    }
+
+    private Store findStore(Long storeId) {
+
+        return storeRepository.findById(storeId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Store not found with id: " + storeId
+                ));
+    }
+
+    private Category findCategory(Long categoryId) {
+
+        if (categoryId == null) {
+            return null;
+        }
+
+        return categoryRepository.findById(categoryId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Category not found with id: " + categoryId
+                ));
+    }
+
+    private Category resolveCategory(Long categoryId) {
+        return findCategory(categoryId);
+    }
+
+    private Supplier resolveSupplier(Long supplierId) {
+
+        if (supplierId == null) {
+            return null;
+        }
+
+        return supplierRepository.findById(supplierId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Supplier not found with id: " + supplierId
+                ));
+    }
+
+    private static <T> void applyIfPresent(
+            T value,
+            Consumer<T> setter
+    ) {
+        if (value != null) {
+            setter.accept(value);
+        }
+    }
 }

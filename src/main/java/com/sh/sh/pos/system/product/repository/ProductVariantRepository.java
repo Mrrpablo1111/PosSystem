@@ -10,38 +10,102 @@ import org.springframework.data.repository.query.Param;
 import com.sh.sh.pos.system.product.model.ProductVariant;
 
 public interface ProductVariantRepository
-                extends JpaRepository<ProductVariant, Long> {
+        extends JpaRepository<ProductVariant, Long> {
 
-        Optional<ProductVariant> findBySku(String sku);
+    // Find a variant belonging to a specific store.
+    @Query("""
+        SELECT v
+        FROM ProductVariant v
+        WHERE v.id = :variantId
+          AND v.product.store.id = :storeId
+    """)
+    Optional<ProductVariant> findByIdAndStoreId(
+            @Param("variantId") Long variantId,
+            @Param("storeId") Long storeId
+    );
 
-        Optional<ProductVariant> findByBarcode(String barcode);
+    // Check SKU uniqueness inside a store.
+    @Query("""
+        SELECT CASE WHEN COUNT(v) > 0 THEN true ELSE false END
+        FROM ProductVariant v
+        WHERE v.product.store.id = :storeId
+          AND LOWER(v.sku) = LOWER(:sku)
+    """)
+    boolean existsByStoreIdAndSku(
+            @Param("storeId") Long storeId,
+            @Param("sku") String sku
+    );
 
-        boolean existsBySku(String sku);
+    // Check SKU uniqueness during update.
+    @Query("""
+        SELECT CASE WHEN COUNT(v) > 0 THEN true ELSE false END
+        FROM ProductVariant v
+        WHERE v.product.store.id = :storeId
+          AND LOWER(v.sku) = LOWER(:sku)
+          AND v.id <> :variantId
+    """)
+    boolean existsByStoreIdAndSkuAndIdNot(
+            @Param("storeId") Long storeId,
+            @Param("sku") String sku,
+            @Param("variantId") Long variantId
+    );
 
-        boolean existsByBarcode(String barcode);
+    // Check barcode uniqueness inside a store.
+    @Query("""
+        SELECT CASE WHEN COUNT(v) > 0 THEN true ELSE false END
+        FROM ProductVariant v
+        WHERE v.product.store.id = :storeId
+          AND LOWER(v.barcode) = LOWER(:barcode)
+    """)
+    boolean existsByStoreIdAndBarcode(
+            @Param("storeId") Long storeId,
+            @Param("barcode") String barcode
+    );
 
-        boolean existsByItemCode(String itemCode);
+    // Check barcode uniqueness during update.
+    @Query("""
+        SELECT CASE WHEN COUNT(v) > 0 THEN true ELSE false END
+        FROM ProductVariant v
+        WHERE v.product.store.id = :storeId
+          AND LOWER(v.barcode) = LOWER(:barcode)
+          AND v.id <> :variantId
+    """)
+    boolean existsByStoreIdAndBarcodeAndIdNot(
+            @Param("storeId") Long storeId,
+            @Param("barcode") String barcode,
+            @Param("variantId") Long variantId
+    );
 
-        List<ProductVariant> findByProductId(Long productId);
+    // Check generated item-code uniqueness.
+    boolean existsByItemCode(String itemCode);
 
-        @Query("""
-                        SELECT DISTINCT v FROM ProductVariant v
-                        LEFT JOIN FETCH v.values
-                        WHERE v.product.id = :productId
-                        """)
-        List<ProductVariant> findByProductIdWithValues(@Param("productId") Long productId);
+    // Get variants and all option-value information needed for mapping.
+    @Query("""
+        SELECT DISTINCT v
+        FROM ProductVariant v
+        LEFT JOIN FETCH v.values vv
+        LEFT JOIN FETCH vv.optionValue ov
+        LEFT JOIN FETCH ov.option o
+        WHERE v.product.id = :productId
+    """)
+    List<ProductVariant> findByProductIdWithValues(
+            @Param("productId") Long productId
+    );
 
-        @Query("""
-                            SELECT pv
-                            FROM ProductVariant pv
-                            WHERE pv.product.store.id = :storeId
-                              AND (
-                                LOWER(pv.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                                OR LOWER(pv.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                                OR LOWER(pv.barcode) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                                OR LOWER(pv.itemCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                              )
-                        """)
-        List<ProductVariant> search(@Param("storeId") Long storeId, @Param("keyword") String keyword);
-
+    // Search variants within a store.
+    @Query("""
+        SELECT v
+        FROM ProductVariant v
+        WHERE v.product.store.id = :storeId
+          AND (
+              LOWER(v.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              OR LOWER(v.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              OR LOWER(v.barcode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              OR LOWER(v.itemCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+          )
+    """)
+    List<ProductVariant> search(
+            @Param("storeId") Long storeId,
+            @Param("keyword") String keyword
+    );
 }

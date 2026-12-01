@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.sh.sh.pos.system.domain.OrderStatus;
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-import com.sh.sh.pos.system.exceptions.UserException;
+import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.branch.model.Branch;
 import com.sh.sh.pos.system.order.model.Order;
 import com.sh.sh.pos.system.refund.model.Refund;

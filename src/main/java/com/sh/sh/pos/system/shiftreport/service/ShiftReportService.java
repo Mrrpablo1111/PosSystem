@@ -3,7 +3,7 @@ package com.sh.sh.pos.system.shiftreport.service;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import com.sh.sh.pos.system.exceptions.UserException;
+import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.shiftreport.model.ShiftReport;
 
 public interface ShiftReportService {

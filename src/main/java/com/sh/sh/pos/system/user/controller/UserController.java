@@ -3,6 +3,7 @@ package com.sh.sh.pos.system.user.controller;
 import java.util.List;
 import java.util.Set;
 
+import com.sh.sh.pos.system.exception.UserException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 
 import com.sh.sh.pos.system.domain.UserRole;
-import com.sh.sh.pos.system.exceptions.UserException;
+
 import com.sh.sh.pos.system.user.mapper.UserMapper;
 import com.sh.sh.pos.system.user.model.User;
 import com.sh.sh.pos.system.user.dto.UserDTO;

@@ -2,6 +2,7 @@ package com.sh.sh.pos.system.product.model;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.sh.sh.pos.system.domain.UnitType;
@@ -9,20 +10,7 @@ import com.sh.sh.pos.system.category.model.Category;
 import com.sh.sh.pos.system.store.model.Store;
 import com.sh.sh.pos.system.supplier.model.Supplier;
 
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -33,9 +21,31 @@ import lombok.Setter;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-@Table(name = "products")
 @Entity
 @Builder
+@Table(
+		name = "products",
+		uniqueConstraints = {
+				@UniqueConstraint(
+						name = "uk_products_store_sku",
+						columnNames = {"store_id", "sku"}
+				),
+				@UniqueConstraint(
+						name = "uk_products_store_barcode",
+						columnNames = {"store_id", "barcode"}
+				)
+		},
+		indexes = {
+				@Index(
+						name = "idx_products_store_name",
+						columnList = "store_id, name"
+				),
+				@Index(
+						name = "idx_products_store_active",
+						columnList = "store_id, active"
+				)
+		}
+)
 public class Product {
 
 	@Id
@@ -50,17 +60,17 @@ public class Product {
 
 	private String description;
 
-	@Column(nullable = false)
+	@Column(nullable = false, precision = 19, scale = 4)
 	private BigDecimal mrp;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private UnitType unit;
 
-	@Column(nullable = false)
+	@Column(nullable = false, precision = 19, scale = 4)
 	private BigDecimal costPrice;
 
-	@Column(nullable = false)
+	@Column(nullable = false, precision = 19, scale = 4)
 	private BigDecimal sellingPrice;
 
 	@Column(unique = true)
@@ -76,29 +86,31 @@ public class Product {
 
 	private Double weight;
 
-	@ManyToOne
+	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "supplier_id")
 	private Supplier supplier;
 
 	@Column(nullable = false)
 	private Integer defaultReorderLevel;
 	
-	@ManyToOne
+	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "category_id")
 	private Category category;
 
-	@ManyToOne
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "store_id", nullable = false)
 	private Store store;
 
 	private LocalDateTime createdAt;
 	private LocalDateTime updatedAt;
 
+	@Builder.Default
 	@OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
-	private List<ProductOption> options;
+	private List<ProductOption> options = new ArrayList<>();
 
+	@Builder.Default
 	@OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
-	private List<ProductVariant> variants;
+	private List<ProductVariant> variants = new ArrayList<>();
 
 	@PrePersist
 	protected void onCreate() {

@@ -1,3 +1,4 @@
+
 package com.sh.sh.pos.system.order.model;
 
 import java.math.BigDecimal;
@@ -5,14 +6,28 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.sh.sh.pos.system.domain.OrderStatus;
-import com.sh.sh.pos.system.domain.PaymentType;
 import com.sh.sh.pos.system.branch.model.Branch;
 import com.sh.sh.pos.system.customer.model.Customer;
+import com.sh.sh.pos.system.domain.OrderStatus;
+import com.sh.sh.pos.system.domain.PaymentType;
 import com.sh.sh.pos.system.user.model.User;
 
-import jakarta.persistence.*;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -21,10 +36,10 @@ import lombok.Setter;
 
 @Getter
 @Setter
+@NoArgsConstructor
 @AllArgsConstructor
-@NoArgsConstructor 
-@Entity
 @Builder
+@Entity
 @Table(
 		name = "orders",
 		indexes = {
@@ -46,7 +61,8 @@ import lombok.Setter;
 						name = "uk_orders_receipt_number",
 						columnNames = "receipt_number"
 				)
-		})
+		}
+)
 public class Order {
 
 	@Id
@@ -65,7 +81,12 @@ public class Order {
 	@Column(name = "grand_total", precision = 19, scale = 4, nullable = false)
 	private BigDecimal grandTotal;
 
-	@Column(name = "receipt_number", nullable = false, updatable = false, length = 50)
+	@Column(
+			name = "receipt_number",
+			nullable = false,
+			updatable = false,
+			length = 50
+	)
 	private String receiptNumber;
 
 	@Column(name = "created_at", nullable = false, updatable = false)
@@ -112,11 +133,19 @@ public class Order {
 	}
 
 	public void addItem(OrderItem item) {
+		if (item == null) {
+			throw new IllegalArgumentException("Order item cannot be null");
+		}
+
 		items.add(item);
 		item.setOrder(this);
 	}
 
 	public void removeItem(OrderItem item) {
+		if (item == null) {
+			return;
+		}
+
 		items.remove(item);
 		item.setOrder(null);
 	}

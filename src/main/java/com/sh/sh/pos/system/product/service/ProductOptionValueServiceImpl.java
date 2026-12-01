@@ -2,6 +2,10 @@ package com.sh.sh.pos.system.product.service;
 
 import java.util.List;
 
+import com.sh.sh.pos.system.product.dto.request.ProductOptionValueCreateRequest;
+import com.sh.sh.pos.system.product.dto.request.ProductOptionValueUpdateRequest;
+import com.sh.sh.pos.system.product.repository.ProductVariantValueRepository;
+import com.sh.sh.pos.system.security.util.SecurityUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,77 +19,181 @@ import com.sh.sh.pos.system.product.repository.ProductOptionRepository;
 import com.sh.sh.pos.system.product.repository.ProductOptionValueRepository;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class ProductOptionValueServiceImpl implements ProductOptionValueService {
 
-    private static final String VALUE_EXISTS = "Value already exists.";
+    private final ProductOptionRepository productOptionRepository;
+    private final ProductOptionValueRepository productOptionValueRepository;
+    private final ProductVariantValueRepository productVariantValueRepository;
 
-    private final ProductOptionRepository optionRepository;
-    private final ProductOptionValueRepository valueRepository;
+    private final ProductOptionValueMapper productOptionValueMapper;
+    private final SecurityUtil securityUtil;
 
+    /**
+     * Create a value under an existing product option.
+     */
     @Override
-    @Transactional
-    public ProductOptionValueDTO create(ProductOptionValueDTO dto) {
-        ProductOption option = findOptionOrThrow(dto.getOptionId());
+    public ProductOptionValueDTO create(
+            ProductOptionValueCreateRequest request
+    ) {
 
-        if (valueRepository.existsByOptionIdAndValue(dto.getOptionId(), dto.getValue())) {
-            throw new UserException(VALUE_EXISTS);
+        ProductOption option = findOptionOrThrow(request.optionId());
+
+        securityUtil.checkAuthority(option.getProduct());
+
+        String normalizedValue = normalizeValue(request.value());
+
+        boolean duplicate =
+                productOptionValueRepository.existsByOption_IdAndValueIgnoreCase(
+                        option.getId(),
+                        normalizedValue
+                );
+
+        if (duplicate) {
+            throw new UserException(
+                    "This value already exists for the selected option"
+            );
         }
 
-        ProductOptionValue value = ProductOptionValueMapper.toEntity(dto, option);
+        ProductOptionValue value = productOptionValueMapper.toEntity(
+                new ProductOptionValueCreateRequest(
+                        option.getId(),
+                        normalizedValue
+                ),
+                option
+        );
 
-        return ProductOptionValueMapper.toDTO(valueRepository.save(value));
+        ProductOptionValue savedValue =
+                productOptionValueRepository.save(value);
+
+        return productOptionValueMapper.toDTO(savedValue);
     }
 
+    /**
+     * Update an existing option value.
+     *
+     * The value stays under its original option.
+     */
     @Override
-    @Transactional
-    public ProductOptionValueDTO update(Long id, ProductOptionValueDTO dto) {
-        ProductOptionValue value = findValueOrThrow(id);
+    public ProductOptionValueDTO update(
+            Long valueId,
+            ProductOptionValueUpdateRequest request
+    ) {
 
-        if (!value.getValue().equalsIgnoreCase(dto.getValue())
-                && valueRepository.existsByOptionIdAndValue(dto.getOptionId(), dto.getValue())) {
-            throw new UserException(VALUE_EXISTS);
+        ProductOptionValue value = findValueOrThrow(valueId);
+
+        ProductOption option = value.getOption();
+
+        securityUtil.checkAuthority(option.getProduct());
+
+        String normalizedValue = normalizeValue(request.value());
+
+        boolean duplicate =
+                productOptionValueRepository
+                        .existsByOption_IdAndValueIgnoreCaseAndIdNot(
+                                option.getId(),
+                                normalizedValue,
+                                value.getId()
+                        );
+
+        if (duplicate) {
+            throw new UserException(
+                    "This value already exists for the selected option"
+            );
         }
 
-        value.setValue(dto.getValue());
+        productOptionValueMapper.updateEntity(
+                new ProductOptionValueUpdateRequest(normalizedValue),
+                value
+        );
 
-        // If the option changes
-        if (dto.getOptionId() != null
-                && !value.getOption().getId().equals(dto.getOptionId())) {
-            value.setOption(findOptionOrThrow(dto.getOptionId()));
+        ProductOptionValue updatedValue =
+                productOptionValueRepository.save(value);
+
+        return productOptionValueMapper.toDTO(updatedValue);
+    }
+
+    /**
+     * Delete an option value.
+     *
+     * A value cannot be deleted while a product variant references it.
+     */
+    @Override
+    public void delete(Long valueId) {
+
+        ProductOptionValue value = findValueOrThrow(valueId);
+
+        securityUtil.checkAuthority(value.getOption().getProduct());
+
+        boolean isUsedByVariant =
+                productVariantValueRepository.existsByOptionValue_Id(
+                        value.getId()
+                );
+
+        if (isUsedByVariant) {
+            throw new UserException(
+                    "Cannot delete this value because it is used by a product variant"
+            );
         }
 
-        return ProductOptionValueMapper.toDTO(valueRepository.save(value));
+        productOptionValueRepository.delete(value);
     }
 
-    @Override
-    @Transactional
-    public void delete(Long id) {
-        valueRepository.delete(findValueOrThrow(id));
-    }
-
+    /**
+     * Get all values belonging to an option.
+     */
     @Override
     @Transactional(readOnly = true)
     public List<ProductOptionValueDTO> findByOption(Long optionId) {
-        return valueRepository.findByOptionId(optionId)
-                .stream()
-                .map(ProductOptionValueMapper::toDTO)
+
+        ProductOption option = findOptionOrThrow(optionId);
+
+        securityUtil.checkAuthority(option.getProduct());
+
+        List<ProductOptionValue> values =
+                productOptionValueRepository.findByOption_IdOrderByIdAsc(
+                        optionId
+                );
+
+        return values.stream()
+                .map(productOptionValueMapper::toDTO)
                 .toList();
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────
+    // --------------------------------------------------
+    // Private helper methods
+    // --------------------------------------------------
 
     private ProductOption findOptionOrThrow(Long optionId) {
-        return optionRepository.findById(optionId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Option not found with id: " + optionId));
+
+        return productOptionRepository.findById(optionId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Product option not found with ID: " + optionId
+                        )
+                );
     }
 
-    private ProductOptionValue findValueOrThrow(Long id) {
-        return valueRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Option value not found with id: " + id));
+    private ProductOptionValue findValueOrThrow(Long valueId) {
+
+        return productOptionValueRepository.findById(valueId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Product option value not found with ID: " + valueId
+                        )
+                );
+    }
+
+    private String normalizeValue(String value) {
+
+        if (!StringUtils.hasText(value)) {
+            throw new UserException("Option value cannot be empty");
+        }
+
+        return value.trim();
     }
 }

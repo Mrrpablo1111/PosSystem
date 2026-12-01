@@ -1,7 +1,7 @@
 package com.sh.sh.pos.system.order.repository;
 
 import java.time.LocalDateTime;
-import java.util.List;
+
 
 import com.sh.sh.pos.system.domain.OrderStatus;
 import com.sh.sh.pos.system.domain.PaymentType;
@@ -11,7 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.sh.sh.pos.system.order.model.Order;
-import com.sh.sh.pos.system.user.model.User;
+
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -19,7 +19,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>{
 
 	@Query(
 			value = """
-            SELECT new com.sh.sh.pos.system.order.dto.response.OrderSummaryDTO(
+            SELECT new com.sh.sh.pos.system.order.dto.OrderSummaryDTO(
                 o.id,
                 o.receiptNumber,
                 o.totalAmount,
@@ -64,5 +64,4 @@ public interface OrderRepository extends JpaRepository<Order, Long>{
 			@Param("to") LocalDateTime to,
 			Pageable pageable
 	);
-	
 }

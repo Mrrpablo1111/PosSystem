@@ -7,7 +7,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import com.sh.sh.pos.system.domain.StoreStatus;
-import com.sh.sh.pos.system.exceptions.UserException;
+import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.user.model.User;
 import com.sh.sh.pos.system.store.dto.StoreDTO;
 import com.sh.sh.pos.system.user.dto.UserDTO;

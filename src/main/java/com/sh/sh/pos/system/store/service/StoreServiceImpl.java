@@ -3,6 +3,7 @@ package com.sh.sh.pos.system.store.service;
 import java.util.List;
 import java.util.Objects;
 
+import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.store.model.StoreType;
 import com.sh.sh.pos.system.store.repository.StoreTypeRepository;
 import com.sh.sh.pos.system.security.permission.RolePermissions;
@@ -13,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.sh.sh.pos.system.domain.StoreStatus;
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-import com.sh.sh.pos.system.exceptions.UserException;
+
 import com.sh.sh.pos.system.store.mapper.StoreMapper;
 import com.sh.sh.pos.system.user.mapper.UserMapper;
 import com.sh.sh.pos.system.branch.model.Branch;
