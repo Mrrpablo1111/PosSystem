@@ -15,8 +15,8 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.sh.sh.pos.system.model.session.UserSession;
-import com.sh.sh.pos.system.payload.dto.EmailDTO;
+import com.sh.sh.pos.system.auth.model.UserSession;
+import com.sh.sh.pos.system.notification.email.dto.EmailDTO;
 
 @Configuration
 public class RedisConfig {
