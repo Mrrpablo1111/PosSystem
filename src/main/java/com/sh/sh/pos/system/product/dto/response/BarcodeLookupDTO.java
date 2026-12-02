@@ -1,4 +1,4 @@
-package com.sh.sh.pos.system.product.dto;
+package com.sh.sh.pos.system.product.dto.response;
 
 
 

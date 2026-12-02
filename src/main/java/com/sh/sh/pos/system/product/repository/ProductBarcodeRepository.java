@@ -12,9 +12,20 @@ public interface ProductBarcodeRepository extends JpaRepository<ProductBarcode, 
 
     boolean existsByBarcode(String barcode);
 
-    List<ProductBarcode> findByProductIdOrderByPrimaryDescCreatedAtAsc(Long productId);
+    boolean existsByBarcodeAndIdNot(String barcode, Long id);
+
+    List<ProductBarcode> findByProductIdOrderByPrimaryDescCreatedAtAsc(
+            Long productId
+    );
 
     List<ProductBarcode> findByVariantId(Long variantId);
 
-    List<ProductBarcode> findByProductIdAndVariantId(Long productId, Long variantId);
+    List<ProductBarcode> findByProductIdAndVariantId(
+            Long productId,
+            Long variantId
+    );
+
+    // Product-level barcode siblings only.
+    List<ProductBarcode>
+    findByProduct_IdAndVariantIsNull(Long productId);
 }

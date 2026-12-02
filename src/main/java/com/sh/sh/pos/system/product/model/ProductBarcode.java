@@ -4,18 +4,7 @@ import java.time.LocalDateTime;
 
 import com.sh.sh.pos.system.domain.BarcodeSource;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -29,12 +18,25 @@ import lombok.Setter;
  * same sellable item via the lookup endpoint.
  */
 @Entity
-@Table(name = "product_barcodes")
 @Getter
 @Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@Table(
+        name = "product_barcodes",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_product_barcode",
+                        columnNames = "barcode"
+                )
+        },
+        indexes = {
+                @Index(name = "idx_barcode_product", columnList = "product_id"),
+                @Index(name = "idx_barcode_variant", columnList = "product_variant_id"),
+                @Index(name = "idx_barcode_active", columnList = "active")
+        }
+)
 public class ProductBarcode {
 
     @Id

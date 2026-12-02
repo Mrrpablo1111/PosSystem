@@ -12,6 +12,7 @@ import com.sh.sh.pos.system.product.model.ProductVariant;
 public interface ProductVariantRepository
         extends JpaRepository<ProductVariant, Long> {
 
+
     // Find a variant belonging to a specific store.
     @Query("""
         SELECT v
@@ -108,4 +109,22 @@ public interface ProductVariantRepository
             @Param("storeId") Long storeId,
             @Param("keyword") String keyword
     );
+
+
+    // Find a variant by barcode inside a specific store.
+    @Query("""
+    SELECT v
+    FROM ProductVariant v
+    WHERE v.product.store.id = :storeId
+      AND LOWER(v.barcode) = LOWER(:barcode)
+""")
+    Optional<ProductVariant> findByStoreIdAndBarcode(
+            @Param("storeId") Long storeId,
+            @Param("barcode") String barcode
+    );
+
+
 }
+
+
+

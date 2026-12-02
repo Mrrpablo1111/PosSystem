@@ -2,14 +2,19 @@ package com.sh.sh.pos.system.product.service;
 
 import java.util.List;
 
-import com.sh.sh.pos.system.product.dto.BarcodeLookupDTO;
-import com.sh.sh.pos.system.product.dto.ProductBarcodeDTO;
+import com.sh.sh.pos.system.product.dto.request.ProductBarcodeCreateRequest;
+import com.sh.sh.pos.system.product.dto.request.ProductBarcodeUpdateRequest;
+import com.sh.sh.pos.system.product.dto.response.BarcodeLookupDTO;
+import com.sh.sh.pos.system.product.dto.response.ProductBarcodeDTO;
 
 public interface ProductBarcodeService {
 
-    ProductBarcodeDTO create(ProductBarcodeDTO dto);
+    ProductBarcodeDTO create(ProductBarcodeCreateRequest request);
 
-    ProductBarcodeDTO update(Long id, ProductBarcodeDTO dto);
+    ProductBarcodeDTO update(
+            Long id,
+            ProductBarcodeUpdateRequest request
+    );
 
     void delete(Long id);
 
@@ -17,6 +22,5 @@ public interface ProductBarcodeService {
 
     List<ProductBarcodeDTO> getByVariant(Long variantId);
 
-    /** POS register resolution: any barcode → the sellable item + price. */
     BarcodeLookupDTO lookup(String barcode);
 }
