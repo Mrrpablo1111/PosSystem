@@ -56,7 +56,16 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 			Long id
 	);
 	boolean existsByStoreIdAndBarcode(Long storeId, String barcode);
-
+	@Query("""
+    SELECT p
+    FROM Product p
+    WHERE p.store.id = :storeId
+      AND LOWER(p.barcode) = LOWER(:barcode)
+""")
+	Optional<Product> findByStoreIdAndBarcode(
+			@Param("storeId") Long storeId,
+			@Param("barcode") String barcode
+	);
 
 
 }
