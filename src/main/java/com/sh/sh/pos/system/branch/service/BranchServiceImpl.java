@@ -1,9 +1,12 @@
 package com.sh.sh.pos.system.branch.service;
 
 import java.nio.file.AccessDeniedException;
+import java.time.DayOfWeek;
+import java.util.Comparator;
 import java.util.List;
 
 import com.sh.sh.pos.system.domain.BranchStatus;
+import com.sh.sh.pos.system.domain.BranchType;
 import com.sh.sh.pos.system.security.authorization.BranchAuthorization;
 import com.sh.sh.pos.system.security.util.SecurityUtil;
 import org.springframework.stereotype.Service;
@@ -19,12 +22,13 @@ import com.sh.sh.pos.system.user.model.User;
 import com.sh.sh.pos.system.branch.dto.BranchDTO;
 import com.sh.sh.pos.system.branch.repository.BranchRepository;
 import com.sh.sh.pos.system.store.repository.StoreRepository;
-import com.sh.sh.pos.system.user.service.UserService;
+
 
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class BranchServiceImpl implements BranchService {
 
     private final BranchRepository branchRepository;
@@ -62,6 +66,11 @@ public class BranchServiceImpl implements BranchService {
         branch.setName(branchName);
         branch.setStatus(BranchStatus.ACTIVE);
 
+        branch.setBranchType(
+                branchDTO.getBranchType() != null
+                        ? branchDTO.getBranchType()
+                        : BranchType.STORE
+        );
         Branch savedBranch = branchRepository.save(branch);
 
         return branchMapper.toDTO(savedBranch);
@@ -81,13 +90,17 @@ public class BranchServiceImpl implements BranchService {
                 branch.getId()
         );
 
+
         branchMapper.updateEntityFromDTO(branchDTO, branch);
 
         branch.setName(branchName);
 
         Branch updatedBranch = branchRepository.save(branch);
 
-        return branchMapper.toDTO(updatedBranch);
+        BranchDTO dto = branchMapper.toDTO(updatedBranch);
+        sortWorkingDays(dto);
+
+        return dto;
     }
 
     // GET ALL BRANCHES BY STORE
@@ -104,7 +117,11 @@ public class BranchServiceImpl implements BranchService {
 
         return branchRepository.findByStore_Id(storeId)
                 .stream()
-                .map(branchMapper::toDTO)
+                .map(branch -> {
+                    BranchDTO dto = branchMapper.toDTO(branch);
+                    sortWorkingDays(dto);
+                    return dto;
+                })
                 .toList();
     }
 
@@ -115,7 +132,9 @@ public class BranchServiceImpl implements BranchService {
 
         Branch branch = findBranchForCurrentUser(id);
 
-        return branchMapper.toDTO(branch);
+        BranchDTO dto = branchMapper.toDTO(branch);
+        sortWorkingDays(dto);
+        return dto;
     }
 
     // DELETE BRANCH (SOFT DELETE)
@@ -202,4 +221,10 @@ public class BranchServiceImpl implements BranchService {
             );
         }
     }
+    private void sortWorkingDays(BranchDTO dto){
+        if(dto.getWorkingDays() != null){
+            dto.getWorkingDays().sort(Comparator.comparing(DayOfWeek::valueOf));
+        }
+    }
 }
+

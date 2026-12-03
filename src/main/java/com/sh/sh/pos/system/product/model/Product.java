@@ -64,7 +64,7 @@ public class Product {
 	private BigDecimal mrp;
 
 	@Enumerated(EnumType.STRING)
-	@Column(nullable = false)
+	@Column(name = "unit", nullable = false)
 	private UnitType unit;
 
 	@Column(nullable = false, precision = 19, scale = 4)

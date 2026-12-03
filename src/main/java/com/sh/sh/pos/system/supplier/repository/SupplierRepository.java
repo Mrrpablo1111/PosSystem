@@ -13,6 +13,7 @@ public interface SupplierRepository extends JpaRepository<Supplier, Long> {
     Optional<Supplier> findByCode(String code);
 
     List<Supplier> findByStoreId(Long storeId);
+    Optional<Supplier> findByIdAndStoreId(Long id, Long storeId);
 
     boolean existsByCode(String code);
 }

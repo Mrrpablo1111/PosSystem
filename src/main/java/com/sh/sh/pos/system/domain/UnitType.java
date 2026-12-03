@@ -11,5 +11,6 @@ public enum UnitType {
     CUP,
     PLATE,
     BOX,
-    PACK
+    PACK,
+    BAG
 }
