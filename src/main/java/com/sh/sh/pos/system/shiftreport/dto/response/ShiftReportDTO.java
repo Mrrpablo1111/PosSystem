@@ -1,4 +1,4 @@
-package com.sh.sh.pos.system.shiftreport.dto;
+package com.sh.sh.pos.system.shiftreport.dto.response;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -19,29 +19,27 @@ import lombok.Setter;
 
 @Getter
 @Setter
-@AllArgsConstructor
-@NoArgsConstructor
-
 public class ShiftReportDTO {
 
 	private Long id;
+
 	private LocalDateTime shiftStart;
 	private LocalDateTime shiftEnd;
+
 	private BigDecimal totalSales;
 	private BigDecimal totalRefunds;
 	private BigDecimal netSale;
-	private int totalOrder;
-	private UserDTO cashier;
-	private Long cashierId;
-	private Long branchId;
-	private BranchDTO branch;
+
+	private Integer totalOrder;
+
 	private BigDecimal openingCash;
-
 	private BigDecimal closingCash;
-
 	private BigDecimal expectedCash;
-
 	private BigDecimal cashDifference;
+
+	private UserDTO cashier;
+	private BranchDTO branch;
+
 	private List<PaymentSummary> paymentSummaries;
 	private List<ProductDTO> topSellingProducts;
 	private List<OrderDTO> recentOrders;

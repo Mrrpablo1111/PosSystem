@@ -1,101 +1,97 @@
 package com.sh.sh.pos.system.shiftreport.controller;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+
+import com.sh.sh.pos.system.shiftreport.dto.request.EndShiftRequest;
+import com.sh.sh.pos.system.shiftreport.dto.request.StartShiftRequest;
+import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.shiftreport.mapper.ShiftReportMapper;
 import com.sh.sh.pos.system.shiftreport.model.ShiftReport;
-import com.sh.sh.pos.system.shiftreport.dto.ShiftReportDTO;
+import com.sh.sh.pos.system.shiftreport.dto.response.ShiftReportDTO;
 import com.sh.sh.pos.system.shiftreport.service.ShiftReportService;
 
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequiredArgsConstructor
 @RequestMapping("/api/shift-reports")
+@RequiredArgsConstructor
 public class ShiftReportController {
 
 	private final ShiftReportService shiftReportService;
-	
 
-	// Start a new shift
 	@PostMapping("/start")
-	public ResponseEntity<ShiftReport> startShift(@RequestParam Long branchId) throws UserException {
-		// currently user will be auto fetched from session service
-		ShiftReport shift = shiftReportService.startShift(null, branchId, LocalDateTime.now());
-		return ResponseEntity.ok(shift);
+	public ResponseEntity<ShiftReportDTO> startShift(
+			@Valid @RequestBody StartShiftRequest request
+	) {
+		return ResponseEntity
+				.status(HttpStatus.CREATED)
+				.body(shiftReportService.startShift(request));
 	}
 
-	// End the current shift
 	@PatchMapping("/end")
-	public ResponseEntity<ShiftReportDTO> endShift() throws UserException {
-		ShiftReport ended = shiftReportService.endShift(null, LocalDateTime.now());
-		return ResponseEntity.ok(ShiftReportMapper.toDTO(ended));
+	public ResponseEntity<ShiftReportDTO> endShift(
+			@Valid @RequestBody EndShiftRequest request
+	) {
+		return ResponseEntity.ok(
+				shiftReportService.endShift(request.getClosingCash())
+		);
 	}
 
-	// Get current shift progress for a cashier
 	@GetMapping("/current")
-	public ResponseEntity<ShiftReportDTO> getCurrentShiftProgress() throws UserException {
-		ShiftReport currentShift = shiftReportService.getCurrentShiftProgress(null);
-		return ResponseEntity.ok(ShiftReportMapper.toDTO(currentShift));
+	public ResponseEntity<ShiftReportDTO> getCurrentShiftProgress() {
+		return ResponseEntity.ok(
+				shiftReportService.getCurrentShiftProgress()
+		);
 	}
 
-	// Get shift report by Date(for cashier)
-	@GetMapping("/cashier/{cashierId}/by-date")
-	public ResponseEntity<ShiftReportDTO> getShiftReportByDate(@PathVariable Long cashierId,
-			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDateTime date) {
-		ShiftReport shiftReport = shiftReportService.getShiftByCashierAndDate(cashierId, date);
-		return ResponseEntity.ok(ShiftReportMapper.toDTO(shiftReport));
-	}
-
-	// Get all shift report for a cashier
-	@GetMapping("/cashier/{cashierId}")
-	public ResponseEntity<List<ShiftReportDTO>> getShiftReportByCashierId(@PathVariable Long cashierId)
-			{
-		List<ShiftReport> shiftReport =  shiftReportService.getShiftReportByCashierId(cashierId);
-		List<ShiftReportDTO> dto = shiftReport.stream().map(ShiftReportMapper::toDTO).toList();
-		return ResponseEntity.ok(dto);
-	}
-
-	// Get all shift report for a branch
-	@GetMapping("/branch/{branchId}")
-	public ResponseEntity<List<ShiftReportDTO>> getShiftReportByBranchId(@PathVariable Long branchId) {
-		List<ShiftReport> shiftReport = shiftReportService.getShiftReportByBranchId(branchId);
-		List<ShiftReportDTO> dto = shiftReport.stream().map(ShiftReportMapper::toDTO).toList();
-		return ResponseEntity.ok(dto);
-	}
-
-	//Get all  shift by Id
 	@GetMapping("/{id}")
-	public ResponseEntity<ShiftReportDTO> getShiftReportById(@PathVariable Long id){
-		ShiftReport shiftReport = shiftReportService.getShiftReportById(id);
-		return ResponseEntity.ok(ShiftReportMapper.toDTO(shiftReport));
+	public ResponseEntity<ShiftReportDTO> getById(
+			@PathVariable Long id
+	) {
+		return ResponseEntity.ok(
+				shiftReportService.getShiftReportById(id)
+		);
 	}
 
-	// Get all shift reports (admin use)
-	@GetMapping
-	public ResponseEntity<List<ShiftReportDTO>> getAllShiftReports() {
-		List<ShiftReport> shiftReports = shiftReportService.getAllShiftReports();
-		List<ShiftReportDTO> dto = shiftReports.stream().map(ShiftReportMapper::toDTO).toList();
-		return ResponseEntity.ok(dto);
+	@GetMapping("/cashier/{cashierId}")
+	public ResponseEntity<List<ShiftReportDTO>> getByCashier(
+			@PathVariable Long cashierId
+	) {
+		return ResponseEntity.ok(
+				shiftReportService.getShiftReportsByCashier(cashierId)
+		);
 	}
 
-	// Delete a shift report (admin use)
-	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> deleteShiftReport(@PathVariable Long id) {
-		shiftReportService.deleteShiftReport(id);
-		return ResponseEntity.noContent().build();
+	@GetMapping("/branch/{branchId}")
+	public ResponseEntity<List<ShiftReportDTO>> getByBranch(
+			@PathVariable Long branchId
+	) {
+		return ResponseEntity.ok(
+				shiftReportService.getShiftReportsByBranch(branchId)
+		);
+	}
+
+	@GetMapping("/cashier/{cashierId}/by-date")
+	public ResponseEntity<ShiftReportDTO> getByCashierAndDate(
+			@PathVariable Long cashierId,
+			@RequestParam
+			@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+			LocalDate date
+	) {
+		return ResponseEntity.ok(
+				shiftReportService.getShiftReportByCashierAndDate(
+						cashierId,
+						date
+				)
+		);
 	}
 
 }

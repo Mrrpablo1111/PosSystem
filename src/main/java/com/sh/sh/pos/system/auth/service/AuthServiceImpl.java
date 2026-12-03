@@ -49,6 +49,7 @@ public class AuthServiceImpl implements AuthService {
 	private final CustomUserImpl customUserImpl;
 	private final PasswordResetRedisService passwordResetRedisService;
 	private final EmailService emailService;
+	private final UserMapper userMapper;
 	
 	private final PasswordValidator passwordValidator;
 
@@ -91,7 +92,7 @@ public class AuthServiceImpl implements AuthService {
 		if (userDTO.getRole() == null) {
 			throw new UserException("Role is required");
 		}
-// pubic registration must not create admin
+// public registration must not create admin
 		if (userDTO.getRole() == UserRole.ROLE_ADMIN) {
 			throw new UserException(
 					"Admin role is not allowed during public registration");
@@ -139,7 +140,7 @@ public class AuthServiceImpl implements AuthService {
 		}
 
 		AuthResponse authResponse = new AuthResponse();
-				authResponse.setUser(UserMapper.toDTO(savedUser));
+				authResponse.setUser(userMapper.toDTO(savedUser));
 authResponse.setMessage("User registered successfully. Please check your email for the verification code.");
 		authResponse.setTitle("Account verification required");
 		return authResponse;
@@ -281,7 +282,7 @@ authResponse.setMessage("User registered successfully. Please check your email f
 		authResponse.setAccessToken(accessToken);
 		authResponse.setRefreshToken(refreshToken);
 		authResponse.setMessage("Welcome: " + user.getFullName());
-		authResponse.setUser(UserMapper.toDTO(user));
+		authResponse.setUser(userMapper.toDTO(user));
 		authResponse.setTitle("Login success");
 log.info("Login successful → identifier={} email={} device={}", identifier, user.getEmail(), deviceId);
 		return authResponse;
@@ -532,7 +533,7 @@ REFRESH_TOKEN_TTL_MS);
 		response.setAccessToken(newAccessToken);
 		response.setRefreshToken(newRefreshToken);
 		response.setMessage("Token refreshed successfully");
-		response.setUser(UserMapper.toDTO(user));
+		response.setUser(userMapper.toDTO(user));
 
 log.info("Refresh successful → email={} device={}", email, normalizedDeviceId);
 		return response;
@@ -623,7 +624,7 @@ if (remainingTime > 0) {
 	}
 
 		User user = userRepository.findById(userId).orElseThrow(() -> new UserException(USER_NOT_FOUND));
-		return UserMapper.toDTO(user);
+		return userMapper.toDTO(user);
 	}
 
 	private void sendOtpBySms(User user, String otp) {

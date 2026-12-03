@@ -7,47 +7,68 @@ import java.util.stream.Collectors;
 import com.sh.sh.pos.system.branch.mapper.BranchMapper;
 import com.sh.sh.pos.system.user.model.User;
 import com.sh.sh.pos.system.user.dto.UserDTO;
+import org.mapstruct.*;
 
-public class UserMapper {
-	private UserMapper() {}
-	public static UserDTO toDTO(User savedUser) {
-		UserDTO userDTO = new UserDTO();
-		userDTO.setId(savedUser.getId());
-		userDTO.setFullName(savedUser.getFullName());
-		userDTO.setEmail(savedUser.getEmail());
-		userDTO.setRole(savedUser.getRole());
-		userDTO.setPhone(savedUser.getPhone());
-		userDTO.setLastLogin(savedUser.getLastLogin());
-		userDTO.setPhone(savedUser.getPhone());
-		userDTO.setBranchId(savedUser.getBranch()!=null? savedUser.getBranch().getId(): null);
-		userDTO.setBranch(savedUser.getBranch()==null?null:BranchMapper.toDTO(savedUser.getBranch()));
-		userDTO.setStoreId(savedUser.getStore()!=null? savedUser.getStore().getId():  null);
-		
-		
-		
-		return userDTO;
-	}
-	
-	public static List<UserDTO> toDTOList(List<User> users){
-		return users.stream().map(UserMapper::toDTO).toList();
-	}
+@Mapper(
+		componentModel = "spring",
+		unmappedTargetPolicy = ReportingPolicy.IGNORE
+)
+public interface UserMapper {
 
+	/**
+	 * Convert User entity to UserDTO.
+	 */
+	@Mapping(target = "branchId", source = "branch.id")
+	@Mapping(target = "storeId", source = "store.id")
+	@Mapping(target = "branchName", source = "branch.name")
+	@Mapping(target = "password", ignore = true)
+	@Mapping(target = "username", ignore = true)
+	UserDTO toDTO(User user);
 
-	public static Set<UserDTO> toDTOSet(Set<User> users){
-		return users.stream().map(UserMapper::toDTO).collect(Collectors.toSet());
-	}
-	public static User toEntity(UserDTO userDTO) {
-		
-		User createdUser = new User();
-		
-		
-		createdUser.setEmail(userDTO.getEmail());
-		createdUser.setFullName(userDTO.getFullName());
-		createdUser.setRole(userDTO.getRole());
-		createdUser.setLastLogin(userDTO.getLastLogin());
-		createdUser.setPhone(userDTO.getPhone());
-		createdUser.setPassword(userDTO.getPassword());
-		
-		return createdUser ;
-	}
+	/**
+	 * Convert a list of users to DTOs.
+	 */
+	List<UserDTO> toDTOList(List<User> users);
+
+	/**
+	 * Convert a set of users to DTOs.
+	 */
+	Set<UserDTO> toDTOSet(Set<User> users);
+
+	/**
+	 * Convert UserDTO to User entity.
+	 *
+	 * Sensitive and relationship fields are intentionally ignored.
+	 */
+	@Mapping(target = "id", ignore = true)
+	@Mapping(target = "password", ignore = true)
+	@Mapping(target = "store", ignore = true)
+	@Mapping(target = "branch", ignore = true)
+	@Mapping(target = "role", ignore = true)
+	@Mapping(target = "verified", ignore = true)
+	@Mapping(target = "createdAt", ignore = true)
+	@Mapping(target = "updatedAt", ignore = true)
+	User toEntity(UserDTO dto);
+
+	/**
+	 * Update existing User entity from DTO.
+	 * Null properties do not overwrite existing values.
+	 */
+	@BeanMapping(
+			nullValuePropertyMappingStrategy =
+					NullValuePropertyMappingStrategy.IGNORE
+	)
+	@Mapping(target = "id", ignore = true)
+	@Mapping(target = "email", ignore = true)
+	@Mapping(target = "password", ignore = true)
+	@Mapping(target = "store", ignore = true)
+	@Mapping(target = "branch", ignore = true)
+	@Mapping(target = "role", ignore = true)
+	@Mapping(target = "verified", ignore = true)
+	@Mapping(target = "createdAt", ignore = true)
+	@Mapping(target = "updatedAt", ignore = true)
+	void updateEntity(
+			UserDTO dto,
+			@MappingTarget User user
+	);
 }

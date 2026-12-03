@@ -11,14 +11,7 @@ import com.sh.sh.pos.system.product.model.Product;
 import com.sh.sh.pos.system.refund.model.Refund;
 import com.sh.sh.pos.system.user.model.User;
 
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Transient;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -31,6 +24,14 @@ import lombok.Setter;
 @NoArgsConstructor
 @Entity
 @Builder
+@Table(
+		name = "shift_reports",
+		indexes = {
+				@Index(name = "idx_shift_cashier", columnList = "cashier_id"),
+				@Index(name = "idx_shift_branch", columnList = "branch_id"),
+				@Index(name = "idx_shift_start", columnList = "shift_start")
+		}
+)
 
 public class ShiftReport {
 
@@ -38,40 +39,50 @@ public class ShiftReport {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
+	@Column(name = "shift_start", nullable = false, updatable = false)
 	private LocalDateTime shiftStart;
+
+	@Column(name = "shift_end")
 	private LocalDateTime shiftEnd;
 
-	private BigDecimal totalSales;
-	private BigDecimal totalRefunds;
+	@Builder.Default
+	@Column(nullable = false, precision = 15, scale = 2)
+	private BigDecimal totalSales = BigDecimal.ZERO;
 
-	private BigDecimal netSale;
+	@Builder.Default
+	@Column(nullable = false, precision = 15, scale = 2)
+	private BigDecimal totalRefunds = BigDecimal.ZERO;
 
-	private int totalOrder;
+	@Builder.Default
+	@Column(nullable = false, precision = 15, scale = 2)
+	private BigDecimal netSale = BigDecimal.ZERO;
 
-	private BigDecimal openingCash;
+	@Builder.Default
+	@Column(nullable = false)
+	private Integer totalOrder = 0;
 
+	@Builder.Default
+	@Column(nullable = false, precision = 15, scale = 2)
+	private BigDecimal openingCash = BigDecimal.ZERO;
+
+	@Column(precision = 15, scale = 2)
 	private BigDecimal closingCash;
 
+	@Column(precision = 15, scale = 2)
 	private BigDecimal expectedCash;
 
+	@Column(precision = 15, scale = 2)
 	private BigDecimal cashDifference;
 
-	@ManyToOne
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "cashier_id", nullable = false)
 	private User cashier;
 
-	@ManyToOne
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "branch_id", nullable = false)
 	private Branch branch;
 
-	@Transient
-	private List<PaymentSummary> paymentSummaries;
-
-	@OneToMany(cascade = CascadeType.ALL)
-	private List<Product> topSellingProducts;
-
-	@OneToMany(cascade = CascadeType.ALL)
-	private List<Order> recentOrders;
-
-	@OneToMany(mappedBy = "shiftReport", cascade = CascadeType.ALL)
-	private List<Refund> refunds;
+	@Version
+	private Long version;
 
 }
