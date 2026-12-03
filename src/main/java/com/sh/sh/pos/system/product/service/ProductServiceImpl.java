@@ -6,7 +6,7 @@ import java.util.function.Consumer;
 import com.sh.sh.pos.system.common.request.PageRequestDTO;
 import com.sh.sh.pos.system.common.response.PageResponse;
 import com.sh.sh.pos.system.common.util.PageableUtil;
-import com.sh.sh.pos.system.security.principal.UserPrincipal;
+
 import com.sh.sh.pos.system.security.util.SecurityUtil;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sh.sh.pos.system.domain.UnitType;
-import com.sh.sh.pos.system.domain.UserRole;
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.product.mapper.ProductMapper;
@@ -51,18 +50,44 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     public ProductDTO createProduct(ProductDTO productDTO) {
 
-        if (productDTO.getStoreId() == null) {
-            throw new UserException("Store ID is required.");
+        if (productDTO == null) {
+            throw new UserException("Product request is required.");
         }
 
-        // Load the store and verify that the current user can access it.
-        Store store = getAuthorizedStore(productDTO.getStoreId());
+        if (productDTO.getName() == null
+                || productDTO.getName().isBlank()) {
+            throw new UserException("Product name is required.");
+        }
 
-        validateSkuUnique(productDTO.getSku(), null);
-        validateBarcodeUnique(productDTO.getBarcode(), null);
+        if (productDTO.getSellingPrice() == null) {
+            throw new UserException("Selling price is required.");
+        }
 
-        Category category = resolveCategory(productDTO.getCategoryId());
-        Supplier supplier = resolveSupplier(productDTO.getSupplierId());
+        // Get the store from the authenticated user.
+        Store store = getCurrentStore();
+
+        // If a client still sends storeId, don't allow another store's ID.
+        if (productDTO.getStoreId() != null
+                && !productDTO.getStoreId().equals(store.getId())) {
+            throw new AccessDeniedException(
+                    "You cannot create products for another store."
+            );
+        }
+
+        // Validate uniqueness inside this store.
+        validateSkuUnique(productDTO.getSku(), store.getId(), null);
+        validateBarcodeUnique(productDTO.getBarcode(), store.getId(), null);
+
+        // Verify that category and supplier belong to this store.
+        Category category = resolveCategory(
+                productDTO.getCategoryId(),
+                store.getId()
+        );
+
+        Supplier supplier = resolveSupplier(
+                productDTO.getSupplierId(),
+                store.getId()
+        );
 
         Product product = productMapper.toEntity(
                 productDTO,
@@ -86,7 +111,7 @@ public class ProductServiceImpl implements ProductService {
         Product product = findProduct(id);
 
         // A user must not read another store's product.
-        checkAuthority(product.getStore());
+        securityUtil.checkAuthority(product.getStore());
 
         return productMapper.toDTO(product);
     }
@@ -96,6 +121,7 @@ public class ProductServiceImpl implements ProductService {
     // ---------------------------------------------------------
 
     @Override
+    @Transactional(readOnly = true)
     public PageResponse<ProductDTO> getAllProducts(PageRequestDTO request) {
 
         Store store = getCurrentStore();
@@ -124,6 +150,7 @@ public class ProductServiceImpl implements ProductService {
     // ---------------------------------------------------------
 
     @Override
+    @Transactional(readOnly = true)
     public ProductDTO getProductByBarcode(String barcode) {
 
         if (barcode == null || barcode.isBlank()) {
@@ -135,7 +162,7 @@ public class ProductServiceImpl implements ProductService {
                         "Product not found for barcode: " + barcode
                 ));
 
-        checkAuthority(product.getStore());
+        securityUtil.checkAuthority(product.getStore());
 
         return productMapper.toDTO(product);
     }
@@ -145,6 +172,7 @@ public class ProductServiceImpl implements ProductService {
     // ---------------------------------------------------------
 
     @Override
+    @Transactional(readOnly = true)
     public List<ProductDTO> getProductByStoreId(Long storeId) {
 
         Store store = getAuthorizedStore(storeId);
@@ -160,6 +188,7 @@ public class ProductServiceImpl implements ProductService {
     // ---------------------------------------------------------
 
     @Override
+    @Transactional(readOnly = true)
     public List<ProductDTO> searchBykeyword(Long storeId, String keyword) {
 
         Store store = getAuthorizedStore(storeId);
@@ -187,8 +216,12 @@ public class ProductServiceImpl implements ProductService {
 
         Product product = findProduct(id);
 
+        if (productDTO == null) {
+            throw new UserException("Product update request is required.");
+        }
+
         // Verify access to the product's existing store.
-        checkAuthority(product.getStore());
+        securityUtil.checkAuthority(product.getStore());
 
         // Do not allow an update to move a product to another store.
         if (productDTO.getStoreId() != null
@@ -199,12 +232,22 @@ public class ProductServiceImpl implements ProductService {
         }
 
         // Validate only when the client submits a value.
+        Long storeId = product.getStore().getId();
+
         if (productDTO.getSku() != null) {
-            validateSkuUnique(productDTO.getSku(), id);
+            validateSkuUnique(
+                    productDTO.getSku(),
+                    storeId,
+                    id
+            );
         }
 
         if (productDTO.getBarcode() != null) {
-            validateBarcodeUnique(productDTO.getBarcode(), id);
+            validateBarcodeUnique(
+                    productDTO.getBarcode(),
+                    storeId,
+                    id
+            );
         }
 
         // Null means: keep the existing value.
@@ -246,13 +289,19 @@ public class ProductServiceImpl implements ProductService {
         // Update relationships only when IDs are provided.
         if (productDTO.getCategoryId() != null) {
             product.setCategory(
-                    findCategory(productDTO.getCategoryId())
+                    resolveCategory(
+                            productDTO.getCategoryId(),
+                            product.getStore().getId()
+                    )
             );
         }
 
         if (productDTO.getSupplierId() != null) {
             product.setSupplier(
-                    resolveSupplier(productDTO.getSupplierId())
+                    resolveSupplier(
+                            productDTO.getSupplierId(),
+                            product.getStore().getId()
+                    )
             );
         }
 
@@ -271,7 +320,7 @@ public class ProductServiceImpl implements ProductService {
 
         Product product = findProduct(id);
 
-        checkAuthority(product.getStore());
+        securityUtil.checkAuthority(product.getStore());
 
         // Preserve product history for orders and stock movements.
         product.setActive(false);
@@ -283,87 +332,91 @@ public class ProductServiceImpl implements ProductService {
     // AUTHORIZATION
     // ---------------------------------------------------------
 
-    private User getCurrentUser() {
-        return securityUtil.getCurrentUser();
-    }
-
     private Store getCurrentStore() {
 
-        User user = getCurrentUser();
+        User user = securityUtil.getCurrentUser();
 
-        if (user.getStore() == null) {
-            throw new AccessDeniedException(
-                    "Your account is not assigned to a store."
-            );
+        Store store  = user.getStore();
+
+        if(store == null){
+            throw new AccessDeniedException("Your account is not assigned to store");
         }
 
-        return user.getStore();
+        securityUtil.checkAuthority(store);
+
+        return store;
     }
 
     private Store getAuthorizedStore(Long storeId) {
 
         Store store = findStore(storeId);
 
-        checkAuthority(store);
+        securityUtil.checkAuthority(store);
 
         return store;
     }
 
-    private void checkAuthority(Store store) {
 
-        User user = getCurrentUser();
-
-        boolean isStoreAdmin =
-                user.getRole() == UserRole.ROLE_STORE_ADMIN
-                        && store.getStoreAdmin() != null
-                        && store.getStoreAdmin().getId().equals(user.getId());
-
-        boolean isStoreManager =
-                user.getRole() == UserRole.ROLE_STORE_MANAGER
-                        && user.getStore() != null
-                        && user.getStore().getId().equals(store.getId());
-
-        if (!isStoreAdmin && !isStoreManager) {
-            throw new AccessDeniedException(
-                    "You are not authorized to access this store."
-            );
-        }
-    }
 
     // ---------------------------------------------------------
     // VALIDATION
     // ---------------------------------------------------------
 
-    private void validateSkuUnique(String sku, Long excludeId) {
-
+    private void validateSkuUnique(
+            String sku,
+            Long storeId,
+            Long excludeId
+    ) {
         if (sku == null || sku.isBlank()) {
             return;
         }
 
-        boolean exists = excludeId == null
-                ? productRepository.existsBySku(sku)
-                : productRepository.existsBySkuAndIdNot(sku, excludeId);
-
-        if (exists) {
-            throw new UserException("SKU already exists: " + sku);
-        }
-    }
-
-    private void validateBarcodeUnique(String barcode, Long excludeId) {
-
-        if (barcode == null || barcode.isBlank()) {
-            return;
-        }
+        String normalizedSku = sku.trim();
 
         boolean exists = excludeId == null
-                ? productRepository.existsByBarcode(barcode)
-                : productRepository.existsByBarcodeAndIdNot(
-                barcode,
+                ? productRepository.existsByStoreIdAndSku(
+                storeId,
+                normalizedSku
+        )
+                : productRepository.existsByStoreIdAndSkuAndIdNot(
+                storeId,
+                normalizedSku,
                 excludeId
         );
 
         if (exists) {
-            throw new UserException("Barcode already exists: " + barcode);
+            throw new UserException(
+                    "SKU already exists in this store: " + normalizedSku
+            );
+        }
+    }
+
+    private void validateBarcodeUnique(
+            String barcode,
+            Long storeId,
+            Long excludeId
+    ) {
+        if (barcode == null || barcode.isBlank()) {
+            return;
+        }
+
+        String normalizedBarcode = barcode.trim();
+
+        boolean exists = excludeId == null
+                ? productRepository.existsByStoreIdAndBarcode(
+                storeId,
+                normalizedBarcode
+        )
+                : productRepository.existsByStoreIdAndBarcodeAndIdNot(
+                storeId,
+                normalizedBarcode,
+                excludeId
+        );
+
+        if (exists) {
+            throw new UserException(
+                    "Barcode already exists in this store: " + normalizedBarcode
+            );
         }
     }
 
@@ -372,7 +425,9 @@ public class ProductServiceImpl implements ProductService {
     // ---------------------------------------------------------
 
     private Product findProduct(Long id) {
-
+        if (id == null) {
+            throw new UserException("Product ID is required.");
+        }
         return productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Product not found with id: " + id
@@ -381,6 +436,9 @@ public class ProductServiceImpl implements ProductService {
 
     private Store findStore(Long storeId) {
 
+        if(storeId == null){
+            throw new UserException("Store ID is required");
+        }
         return storeRepository.findById(storeId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Store not found with id: " + storeId
@@ -398,20 +456,26 @@ public class ProductServiceImpl implements ProductService {
                         "Category not found with id: " + categoryId
                 ));
     }
+    private Category resolveCategory(Long categoryId, Long storeId) {
 
-    private Category resolveCategory(Long categoryId) {
-        return findCategory(categoryId);
+        if (categoryId == null) {
+            return null;
+        }
+
+        return categoryRepository.findByIdAndStoreId(categoryId, storeId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Category not found in this store."
+                ));
     }
-
-    private Supplier resolveSupplier(Long supplierId) {
+    private Supplier resolveSupplier(Long supplierId, Long storeId) {
 
         if (supplierId == null) {
             return null;
         }
 
-        return supplierRepository.findById(supplierId)
+        return supplierRepository.findByIdAndStoreId(supplierId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Supplier not found with id: " + supplierId
+                        "Supplier not found in this store."
                 ));
     }
 

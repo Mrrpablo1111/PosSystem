@@ -62,6 +62,7 @@ public class Branch {
 			name = "branch_working_days",
 			joinColumns = @JoinColumn(name = "branch_id")
 	)
+	@OrderColumn(name = "day_order")
 	@Column(name = "working_day", nullable = false)
 	@Enumerated(EnumType.STRING)
 	private Set<DayOfWeek> workingDays;
