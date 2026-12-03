@@ -6,92 +6,87 @@ import com.sh.sh.pos.system.store.model.StoreType;
 import com.sh.sh.pos.system.store.model.StoreContact;
 import com.sh.sh.pos.system.user.model.User;
 import com.sh.sh.pos.system.store.dto.StoreDTO;
+import org.mapstruct.*;
 
-public class StoreMapper {
-    private StoreMapper() {
-    }
+@Mapper(
+        componentModel = "spring",
+        uses = { UserMapper.class },
+        unmappedTargetPolicy = ReportingPolicy.IGNORE
+)
+public interface StoreMapper {
 
-    public static StoreDTO toDTO(Store store) {
-        if (store == null)
-            return null;
-        return StoreDTO.builder()
-                .id(store.getId())
-                .brand(store.getBrand())
-                .storeTypeId(store.getStoreType() != null ? store.getStoreType().getId() : null)
-                .storeTypeName(store.getStoreType() != null ? store.getStoreType().getName() : null)
-                .description(store.getDescription())
-                .contact(store.getContact())
-                .status(store.getStatus())
-                .storeAdminId(store.getStoreAdmin() != null ? store.getStoreAdmin().getId() : null)
-                .storeAdmin(store.getStoreAdmin() != null
-                        ? UserMapper.toDTO(store.getStoreAdmin())
-                        : null)
-                .createdAt(store.getCreatedAt())
-                .updatedAt(store.getUpdatedAt())
-                .build();
+    // Entity -> Response DTO
+    @Mapping(target = "storeTypeId", source = "storeType.id")
+    @Mapping(target = "storeTypeName", source = "storeType.name")
+    @Mapping(target = "storeAdminId", source = "storeAdmin.id")
+    @Mapping(target = "storeAdmin", source = "storeAdmin")
+    StoreDTO toDTO(Store store);
 
-    }
 
-    public static Store toEntity(StoreDTO storeDTO, User storeAdmin) {
-        if (storeDTO == null)
-            return null;
+    // Request DTO -> Entity
+    // Relationships are supplied by the service, not trusted from the DTO.
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "storeType", ignore = true)
+    @Mapping(target = "storeAdmin", source = "storeAdmin")
+    @Mapping(target = "status", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    Store toEntity(StoreDTO storeDTO, User storeAdmin);
 
-        return Store.builder()
-                .brand(storeDTO.getBrand())
-                .contact(storeDTO.getContact())
-                .description(storeDTO.getDescription())
-                .storeAdmin(storeAdmin)
-                .build();
-    }
 
-    public static void updateEntity(Store store, StoreDTO storeDTO) {
-        if (store == null || storeDTO != null) {
+    // Partial update
+    // Null fields in the request do not overwrite existing values.
+    @BeanMapping(
+            nullValuePropertyMappingStrategy =
+                    NullValuePropertyMappingStrategy.IGNORE
+    )
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "storeType", ignore = true)
+    @Mapping(target = "storeAdmin", ignore = true)
+    @Mapping(target = "status", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "contact", ignore = true)
+    void updateEntity(
+            StoreDTO storeDTO,
+            @MappingTarget Store store
+    );
+
+
+    // Handle nested StoreContact partial updates.
+    @AfterMapping
+    default void updateContact(
+            StoreDTO storeDTO,
+            @MappingTarget Store store
+    ) {
+        if (storeDTO == null || storeDTO.getContact() == null) {
             return;
         }
-        if (storeDTO.getContact() != null) {
 
-            StoreContact existing = store.getContact();
-            StoreContact incoming = storeDTO.getContact();
+        StoreContact incoming = storeDTO.getContact();
+        StoreContact existing = store.getContact();
 
-            if (existing == null) {
-                // The store has no contact yet, so create one.
-                store.setContact(copyContact(incoming));
+        if (existing == null) {
+            store.setContact(
+                    StoreContact.builder()
+                            .address(incoming.getAddress())
+                            .email(incoming.getEmail())
+                            .phone(incoming.getPhone())
+                            .build()
+            );
+            return;
+        }
 
-            } else {
-                // The store already has contact information.
-                // Update only the fields provided.
+        if (incoming.getAddress() != null) {
+            existing.setAddress(incoming.getAddress());
+        }
 
-                if (incoming.getAddress() != null) {
-                    existing.setAddress(incoming.getAddress());
-                }
+        if (incoming.getEmail() != null) {
+            existing.setEmail(incoming.getEmail());
+        }
 
-                if (incoming.getEmail() != null) {
-                    existing.setEmail(incoming.getEmail());
-                }
-
-                if (incoming.getPhone() != null) {
-                    existing.setPhone(incoming.getPhone());
-                }
-            }
+        if (incoming.getPhone() != null) {
+            existing.setPhone(incoming.getPhone());
         }
     }
-
-    private static StoreContact copyContact(StoreContact contact) {
-        if (contact == null) {
-            return null;
-        }
-        return StoreContact.builder()
-                .address(contact.getAddress())
-                .phone(contact.getPhone())
-                .email(contact.getEmail())
-                .build();
-    }
-
-    //Call from the service after loading a valid StoreType
-    public static void updateStoreType(Store store, StoreType storeType) {
-        if (store != null && storeType != null) {
-            store.setStoreType(storeType);
-        }
-    }
-
 }

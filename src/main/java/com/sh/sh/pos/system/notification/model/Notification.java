@@ -3,7 +3,9 @@ package com.sh.sh.pos.system.notification.model;
 import com.sh.sh.pos.system.enums.NotificationType;
 import com.sh.sh.pos.system.user.model.User;
 import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
@@ -24,6 +26,8 @@ import java.time.LocalDateTime;
 )
 @Getter
 @Setter
+@NoArgsConstructor
+@AllArgsConstructor
 public class Notification {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

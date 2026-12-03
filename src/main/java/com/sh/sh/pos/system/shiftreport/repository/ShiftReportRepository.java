@@ -11,13 +11,23 @@ import com.sh.sh.pos.system.shiftreport.model.ShiftReport;
 import com.sh.sh.pos.system.user.model.User;
 
 public interface ShiftReportRepository extends JpaRepository<ShiftReport, Long> {
-	
-	List<ShiftReport> findByCashier(User cashier);
-	
-	List<ShiftReport> findByBranch(Branch branch);
-	
-	Optional<ShiftReport> findTopByCashierAndShiftEndIsNullOrderByShiftStartDesc(User cashier);
-	
-	Optional<ShiftReport> findByCashierAndShiftStartBetween(User cashier, LocalDateTime start, LocalDateTime end);
+
+	Optional<ShiftReport>
+	findTopByCashierAndShiftEndIsNullOrderByShiftStartDesc(User cashier);
+
+	boolean existsByCashierAndShiftEndIsNull(User cashier);
+
+	List<ShiftReport> findByCashierOrderByShiftStartDesc(User cashier);
+
+	List<ShiftReport> findByBranchIdOrderByShiftStartDesc(Long branchId);
+
+	List<ShiftReport> findByBranch_Store_IdOrderByShiftStartDesc(Long storeId);
+
+	List<ShiftReport>
+	findByCashierAndShiftStartGreaterThanEqualAndShiftStartLessThanOrderByShiftStartDesc(
+			User cashier,
+			LocalDateTime from,
+			LocalDateTime to
+	);
 
 }

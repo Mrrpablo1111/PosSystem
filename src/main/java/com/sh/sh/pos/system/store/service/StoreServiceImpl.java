@@ -3,11 +3,13 @@ package com.sh.sh.pos.system.store.service;
 import java.util.List;
 import java.util.Objects;
 
+import com.sh.sh.pos.system.domain.UserRole;
 import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.store.model.StoreType;
 import com.sh.sh.pos.system.store.repository.StoreTypeRepository;
 import com.sh.sh.pos.system.security.permission.RolePermissions;
 import com.sh.sh.pos.system.security.authorization.StoreAuthorization;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,82 +39,117 @@ public class StoreServiceImpl implements StoreService {
 
     private final StoreRepository storeRepository;
     private final StoreTypeRepository storeTypeRepository;
-    private final UserService userService;
-    private final BranchRepository branchRepository;
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final BranchRepository branchRepository;
+
+    private final UserService userService;
     private final StoreAuthorization storeAuthorization;
+    private final PasswordEncoder passwordEncoder;
+
+    // MapStruct Spring beans
+    private final StoreMapper storeMapper;
+    private final UserMapper userMapper;
+
+    // --------------------------------------------------
+    // CREATE STORE
+    // --------------------------------------------------
 
     @Override
     @Transactional
-    public StoreDTO createStore(StoreDTO storeDTO, User storeAdmin) throws UserException {
+    public StoreDTO createStore(StoreDTO storeDTO, User requestedStoreAdmin) {
 
+        validateStoreRequest(storeDTO);
 
-        if (storeDTO == null) {
-            throw new UserException("Store information is required");
-        }
-        if (storeDTO.getStoreTypeId() == null) {
-            throw new UserException("Store type ID is required");
-        }
-        if (storeAdmin == null || storeAdmin.getId() == null) {
+        if (requestedStoreAdmin == null || requestedStoreAdmin.getId() == null) {
             throw new UserException("Store admin is required");
         }
 
         User currentUser = getCurrentUser();
 
         boolean isSuperAdmin = storeAuthorization.isSuperAdmin(currentUser);
-        boolean isSameUser = Objects.equals(currentUser.getId(), storeAdmin.getId());
-        if (!isSameUser && !isSuperAdmin) {
-            throw new UserException(
+        boolean isCreatingForSelf = Objects.equals(
+                currentUser.getId(),
+                requestedStoreAdmin.getId()
+        );
+
+        if (!isCreatingForSelf && !isSuperAdmin) {
+            throw new AccessDeniedException(
                     "You cannot create a store for another user"
             );
         }
 
+        // Always load the managed user from the database.
+        User storeAdmin = userRepository.findById(requestedStoreAdmin.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Store admin not found"
+                ));
 
-        StoreType storeType = storeTypeRepository.findById(storeDTO.getStoreTypeId())
-                .orElseThrow(() -> new ResourceNotFoundException("Store type not found with ID:" + storeDTO.getStoreTypeId()));
-
-        if (!storeType.isActive()) {
-            throw new IllegalArgumentException("Cannot create a store with an inactive store type");
+        // Only a store admin can own a store.
+        if (storeAdmin.getRole() != UserRole.ROLE_STORE_ADMIN) {
+            throw new UserException(
+                    "The selected user does not have the store admin role"
+            );
         }
 
-        //Enforce the one store per admin rule for everyone
+        // Enforce one store per store admin.
         if (storeRepository.findByStoreAdminId(storeAdmin.getId()).isPresent()) {
-            throw new UserException("This user already exists");
+            throw new UserException(
+                    "This user already owns a store"
+            );
         }
 
+        StoreType storeType = findActiveStoreType(storeDTO.getStoreTypeId());
 
-        Store store = StoreMapper.toEntity(storeDTO, storeAdmin);
+        // Mapper handles simple field mapping only.
+        Store store = storeMapper.toEntity(storeDTO, storeAdmin);
 
-        //StoreMapper.updateStoreType(store, storeType);
-
-        //Assign the relationship once
+        // Service handles relationships and business rules.
+        store.setStoreAdmin(storeAdmin);
         store.setStoreType(storeType);
-        Store saved = storeRepository.save(store);
 
-        //Maintain the user's store relationship
-        storeAdmin.setStore(saved);
-        userRepository.save(storeAdmin);
+        Store savedStore = storeRepository.save(store);
 
-        log.info("✅ Store created successfully:{}, Admin ID: {}", saved.getId(),
-                storeAdmin.getId());
-        return StoreMapper.toDTO(saved);
+        // Maintain the bidirectional relationship.
+        storeAdmin.setStore(savedStore);
+
+        log.info(
+                "Store created successfully. Store ID: {}, Admin ID: {}",
+                savedStore.getId(),
+                storeAdmin.getId()
+        );
+
+        return storeMapper.toDTO(savedStore);
     }
+
+    // --------------------------------------------------
+    // GET STORE BY ID
+    // --------------------------------------------------
 
     @Override
     @Transactional(readOnly = true)
-    public StoreDTO getStoreById(Long id) throws ResourceNotFoundException, UserException {
-        Store store = findStoreOrThrow(id);
+    public StoreDTO getStoreById(Long id) {
+
         User currentUser = getCurrentUser();
+        Store store = findStoreOrThrow(id);
 
-        storeAuthorization.requirePermission(currentUser, RolePermissions.STORE_VIEW);
+        storeAuthorization.requirePermission(
+                currentUser,
+                RolePermissions.STORE_VIEW
+        );
+
         requireStoreAccess(currentUser, store);
-        return StoreMapper.toDTO(store);
+
+        return storeMapper.toDTO(store);
     }
+
+    // --------------------------------------------------
+    // GET ALL STORES - SUPER ADMIN
+    // --------------------------------------------------
 
     @Override
     @Transactional(readOnly = true)
-    public List<StoreDTO> getAllStores(StoreStatus status) throws UserException {
+    public List<StoreDTO> getAllStores(StoreStatus status) {
+
         User currentUser = getCurrentUser();
 
         storeAuthorization.requireSuperAdmin(currentUser);
@@ -122,27 +159,36 @@ public class StoreServiceImpl implements StoreService {
                 : storeRepository.findByStatus(status);
 
         return stores.stream()
-                .map(StoreMapper::toDTO)
+                .map(storeMapper::toDTO)
                 .toList();
-
     }
+
+    // --------------------------------------------------
+    // GET STORE BY CURRENT STORE ADMIN
+    // --------------------------------------------------
 
     @Override
     @Transactional(readOnly = true)
-    public StoreDTO getStoreByAdminId() throws UserException {
+    public StoreDTO getStoreByAdminId() {
+
         User currentUser = getCurrentUser();
+
         Store store = storeRepository
                 .findByStoreAdminId(currentUser.getId())
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "No store found for the current admin"
+                        "No store found for the current store admin"
                 ));
 
-        return StoreMapper.toDTO(store);
+        return storeMapper.toDTO(store);
     }
+
+    // --------------------------------------------------
+    // UPDATE STORE
+    // --------------------------------------------------
 
     @Override
     @Transactional
-    public StoreDTO updateStore(Long id, StoreDTO storeDTO) throws UserException {
+    public StoreDTO updateStore(Long id, StoreDTO storeDTO) {
 
         if (storeDTO == null) {
             throw new UserException("Store information is required");
@@ -161,24 +207,15 @@ public class StoreServiceImpl implements StoreService {
                 store
         );
 
-        // Only update the fields permitted by StoreMapper.
-        StoreMapper.updateEntity(store, storeDTO);
+        // Mapper updates only permitted ordinary fields.
+        // It must not update storeAdmin, status, or relationships.
+        storeMapper.updateEntity(storeDTO, store);
 
-        // Change store type only when an ID is provided.
+        // Change store type only when the client provides an ID.
         if (storeDTO.getStoreTypeId() != null) {
-
-            StoreType storeType = storeTypeRepository
-                    .findById(storeDTO.getStoreTypeId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Store type not found: "
-                                    + storeDTO.getStoreTypeId()
-                    ));
-
-            if (!storeType.isActive()) {
-                throw new UserException(
-                        "Cannot assign an inactive store type"
-                );
-            }
+            StoreType storeType = findActiveStoreType(
+                    storeDTO.getStoreTypeId()
+            );
 
             store.setStoreType(storeType);
         }
@@ -187,125 +224,50 @@ public class StoreServiceImpl implements StoreService {
 
         log.info("Store updated successfully. Store ID: {}", id);
 
-        return StoreMapper.toDTO(updatedStore);
+        return storeMapper.toDTO(updatedStore);
     }
 
+    // --------------------------------------------------
+    // DEACTIVATE STORE
+    // --------------------------------------------------
+
     @Override
-    public void deactivateStore(Long id) throws UserException, ResourceNotFoundException {
+    @Transactional
+    public void deactivateStore(Long id) {
 
         User currentUser = getCurrentUser();
-
         Store store = findStoreOrThrow(id);
 
-        storeAuthorization.requirePermission(currentUser, RolePermissions.STORE_DELETE);
+        storeAuthorization.requirePermission(
+                currentUser,
+                RolePermissions.STORE_DELETE
+        );
 
-        //verify store ownership or super admin access
-        storeAuthorization.requireStoreOwnerOrSuperAdmin(currentUser, store);
+        storeAuthorization.requireStoreOwnerOrSuperAdmin(
+                currentUser,
+                store
+        );
 
-        if(store.getStatus() == StoreStatus.INACTIVE){
+        if (store.getStatus() == StoreStatus.INACTIVE) {
             throw new UserException("Store is already inactive");
         }
 
-        //deactivate instead of physically deleting
+        // Soft delete: retain store data and history.
         store.setStatus(StoreStatus.INACTIVE);
-        storeRepository.save(store);
 
-        log.info("Store deleted successfully. Store ID: {}", store.getId());
+        log.info("Store deactivated successfully. Store ID: {}", id);
     }
+
+    // --------------------------------------------------
+    // ADD EMPLOYEE
+    // --------------------------------------------------
 
     @Override
     @Transactional
-    public UserDTO addEmployee(Long id, UserDTO userDTO) throws UserException {
-        if (userDTO == null) {
-            throw new UserException("Employee information is required");
-        }
-        if (userDTO.getPassword() == null || userDTO.getPassword().isBlank()) {
-            throw new UserException("Password is required");
-        }
-        if (userDTO.getRole() == null) {
-            throw new UserException("Role is required");
-        }
+    public UserDTO addEmployee(Long storeId, UserDTO userDTO) {
 
-        User currentUser = getCurrentUser();
-        Store store = findStoreOrThrow(id);
-        storeAuthorization.requirePermission(currentUser, RolePermissions.STORE_EMPLOYEE_MANAGE);
-        storeAuthorization.requireStoreOwnerOrSuperAdmin(currentUser, store);
+        validateEmployeeRequest(userDTO);
 
-        User employee = UserMapper.toEntity(userDTO);
-
-        // do not accept a store relationship from client input.
-        // the store is selected and verified by the backend
-
-        switch (userDTO.getRole()) {
-            case ROLE_STORE_MANAGER -> {
-                employee.setStore(store);
-            }
-            case ROLE_BRANCH_MANAGER -> {
-                if (userDTO.getBranchId() == null) {
-                    throw new UserException("Branch ID is required for branch manager");
-                }
-
-                Branch branch = branchRepository.findById(userDTO.getBranchId()).orElseThrow(
-                        () -> new ResourceNotFoundException("Branch ID: " + userDTO.getBranchId())
-                );
-
-                if (branch.getStore() == null || !Objects.equals(branch.getStore().getId(), store.getId())) {
-                    throw new UserException("The selected branch does not belong to this store");
-                }
-                employee.setBranch(branch);
-                employee.setStore(store);
-            }
-            default -> throw new UserException("This role cannot be assigned through store employee management");
-
-        }
-        employee.setPassword(passwordEncoder.encode(userDTO.getPassword()));
-
-        User savedEmployee = userRepository.save(employee);
-        log.info("employee created successfully, Employee ID: {}, Store ID:{}", employee.getId(), store.getId());
-        return UserMapper.toDTO(savedEmployee);
-
-    }
-
-    @Override
-    public StoreDTO getStoreByEmployee() throws UserException {
-        User currentUser = getCurrentUser();
-
-        if (currentUser.getStore() == null) {
-            throw new ResourceNotFoundException(
-                    "The current user is not assigned to a store"
-            );
-        }
-
-        Store store = findStoreOrThrow(currentUser.getStore().getId());
-
-        storeAuthorization.requirePermission(currentUser, RolePermissions.STORE_VIEW);
-
-        return StoreMapper.toDTO(store);
-    }
-
-    // Super admin only
-    @Override
-    @Transactional
-    public StoreDTO moderateStore(Long id, StoreStatus status) throws UserException {
-        if (status == null) {
-            throw new UserException("Store status is required");
-        }
-
-        User currentUser = getCurrentUser();
-        storeAuthorization.requireSuperAdmin(currentUser);
-        Store store = findStoreOrThrow(id);
-        store.setStatus(status);
-        Store updated = storeRepository.save(store);
-        log.info(
-                "Store status updated: id={}, status={}",
-                updated.getId(),
-                updated.getStatus()
-        );
-        return StoreMapper.toDTO(updated);
-    }
-
-    @Override
-    public List<UserDTO> getEmployeesByStore(Long storeId) throws UserException {
         User currentUser = getCurrentUser();
         Store store = findStoreOrThrow(storeId);
 
@@ -313,27 +275,202 @@ public class StoreServiceImpl implements StoreService {
                 currentUser,
                 RolePermissions.STORE_EMPLOYEE_MANAGE
         );
+
+        storeAuthorization.requireStoreOwnerOrSuperAdmin(
+                currentUser,
+                store
+        );
+
+        // Only allow the employee roles supported by this operation.
+        User employee = userMapper.toEntity(userDTO);
+
+        switch (userDTO.getRole()) {
+
+            case ROLE_STORE_MANAGER -> {
+                employee.setStore(store);
+                employee.setBranch(null);
+            }
+
+            case ROLE_BRANCH_MANAGER -> {
+
+                if (userDTO.getBranchId() == null) {
+                    throw new UserException(
+                            "Branch ID is required for a branch manager"
+                    );
+                }
+
+                Branch branch = branchRepository.findById(userDTO.getBranchId())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Branch not found: " + userDTO.getBranchId()
+                        ));
+
+                if (branch.getStore() == null
+                        || !Objects.equals(
+                        branch.getStore().getId(),
+                        store.getId()
+                )) {
+                    throw new AccessDeniedException(
+                            "The selected branch does not belong to this store"
+                    );
+                }
+
+                employee.setStore(store);
+                employee.setBranch(branch);
+            }
+
+            default -> throw new UserException(
+                    "This role cannot be assigned through store employee management"
+            );
+        }
+
+        // Never accept an encoded password from the client.
+        employee.setPassword(
+                passwordEncoder.encode(userDTO.getPassword())
+        );
+
+        User savedEmployee = userRepository.save(employee);
+
+        log.info(
+                "Employee created successfully. Employee ID: {}, Store ID: {}",
+                savedEmployee.getId(),
+                store.getId()
+        );
+
+        return userMapper.toDTO(savedEmployee);
+    }
+
+    // --------------------------------------------------
+    // GET STORE BY CURRENT EMPLOYEE
+    // --------------------------------------------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public StoreDTO getStoreByEmployee() {
+
+        User currentUser = getCurrentUser();
+
+        if (currentUser.getStore() == null
+                || currentUser.getStore().getId() == null) {
+            throw new ResourceNotFoundException(
+                    "The current user is not assigned to a store"
+            );
+        }
+
+        Store store = findStoreOrThrow(currentUser.getStore().getId());
+
+        storeAuthorization.requirePermission(
+                currentUser,
+                RolePermissions.STORE_VIEW
+        );
+
         requireStoreAccess(currentUser, store);
 
-        return userRepository.findByStoreId(storeId)
+        return storeMapper.toDTO(store);
+    }
+
+    // --------------------------------------------------
+    // MODERATE STORE - SUPER ADMIN
+    // --------------------------------------------------
+
+    @Override
+    @Transactional
+    public StoreDTO moderateStore(Long id, StoreStatus status) {
+
+        if (status == null) {
+            throw new UserException("Store status is required");
+        }
+
+        User currentUser = getCurrentUser();
+
+        storeAuthorization.requireSuperAdmin(currentUser);
+
+        Store store = findStoreOrThrow(id);
+
+        store.setStatus(status);
+
+        log.info(
+                "Store status updated. Store ID: {}, Status: {}",
+                store.getId(),
+                store.getStatus()
+        );
+
+        return storeMapper.toDTO(store);
+    }
+
+    // --------------------------------------------------
+    // GET EMPLOYEES BY STORE
+    // --------------------------------------------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserDTO> getEmployeesByStore(Long storeId) {
+
+        User currentUser = getCurrentUser();
+        Store store = findStoreOrThrow(storeId);
+
+        storeAuthorization.requirePermission(
+                currentUser,
+                RolePermissions.STORE_EMPLOYEE_MANAGE
+        );
+
+        requireStoreAccess(currentUser, store);
+
+        return userRepository.findByStoreId(store.getId())
                 .stream()
-                .map(UserMapper::toDTO)
+                .map(userMapper::toDTO)
                 .toList();
     }
 
-    // Private Helper
-    private User getCurrentUser() throws UserException {
+    // --------------------------------------------------
+    // PRIVATE VALIDATION METHODS
+    // --------------------------------------------------
+
+    private void validateStoreRequest(StoreDTO storeDTO) {
+
+        if (storeDTO == null) {
+            throw new UserException("Store information is required");
+        }
+
+        if (storeDTO.getStoreTypeId() == null) {
+            throw new UserException("Store type ID is required");
+        }
+    }
+
+    private void validateEmployeeRequest(UserDTO userDTO) {
+
+        if (userDTO == null) {
+            throw new UserException("Employee information is required");
+        }
+
+        if (userDTO.getEmail() == null || userDTO.getEmail().isBlank()) {
+            throw new UserException("Employee email is required");
+        }
+
+        if (userDTO.getPassword() == null || userDTO.getPassword().isBlank()) {
+            throw new UserException("Employee password is required");
+        }
+
+        if (userDTO.getRole() == null) {
+            throw new UserException("Employee role is required");
+        }
+    }
+
+    // --------------------------------------------------
+    // PRIVATE HELPER METHODS
+    // --------------------------------------------------
+
+    private User getCurrentUser() {
 
         User currentUser = userService.getCurrentUser();
 
         if (currentUser == null || currentUser.getId() == null) {
-            throw new UserException("Authentication is required");
+            throw new AccessDeniedException("Authentication is required");
         }
 
         return currentUser;
     }
 
-    private Store findStoreOrThrow(Long id) throws UserException {
+    private Store findStoreOrThrow(Long id) {
 
         if (id == null) {
             throw new UserException("Store ID is required");
@@ -345,7 +482,23 @@ public class StoreServiceImpl implements StoreService {
                 ));
     }
 
-    private void requireStoreAccess(User user, Store store) throws UserException {
+    private StoreType findActiveStoreType(Long storeTypeId) {
+
+        StoreType storeType = storeTypeRepository.findById(storeTypeId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Store type not found with ID: " + storeTypeId
+                ));
+
+        if (!storeType.isActive()) {
+            throw new UserException(
+                    "Cannot use an inactive store type"
+            );
+        }
+
+        return storeType;
+    }
+
+    private void requireStoreAccess(User user, Store store) {
 
         if (storeAuthorization.isSuperAdmin(user)) {
             return;
@@ -364,7 +517,7 @@ public class StoreServiceImpl implements StoreService {
         );
 
         if (!isOwner && !isStoreMember) {
-            throw new UserException(
+            throw new AccessDeniedException(
                     "You do not have access to this store"
             );
         }

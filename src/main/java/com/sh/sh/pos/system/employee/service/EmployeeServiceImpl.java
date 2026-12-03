@@ -31,7 +31,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 	private final BranchRepository branchRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final UserRepository userRepository;
-
+	private final UserMapper userMapper;
 	// Create Store Employee
 	@Override
 	@Transactional
@@ -65,7 +65,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 			validateBranchBelongsToStore(branch, store);
 		}
 
-		User user = UserMapper.toEntity(employee);
+		User user = userMapper.toEntity(employee);
 		user.setStore(store);
 		user.setBranch(branch);
 
@@ -99,7 +99,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 					branch.getId());
 		}
 
-		return UserMapper.toDTO(savedEmployee);
+		return userMapper.toDTO(savedEmployee);
 	}
 
 	// Create Branch Employee

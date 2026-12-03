@@ -1,6 +1,7 @@
 package com.sh.sh.pos.system.order.repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 
 import com.sh.sh.pos.system.domain.OrderStatus;
@@ -63,5 +64,26 @@ public interface OrderRepository extends JpaRepository<Order, Long>{
 			@Param("from") LocalDateTime from,
 			@Param("to") LocalDateTime to,
 			Pageable pageable
+	);
+
+	// Orders belonging to one cashier during one shift.
+	@Query("""
+        SELECT DISTINCT o
+        FROM Order o
+        LEFT JOIN FETCH o.items item
+        LEFT JOIN FETCH item.product
+        WHERE o.branch.id = :branchId
+          AND o.cashier.id = :cashierId
+          AND o.status = :status
+          AND o.createdAt >= :from
+          AND o.createdAt < :to
+        ORDER BY o.createdAt DESC
+        """)
+	List<Order> findCompletedOrdersForShift(
+			@Param("branchId") Long branchId,
+			@Param("cashierId") Long cashierId,
+			@Param("status") OrderStatus status,
+			@Param("from") LocalDateTime from,
+			@Param("to") LocalDateTime to
 	);
 }

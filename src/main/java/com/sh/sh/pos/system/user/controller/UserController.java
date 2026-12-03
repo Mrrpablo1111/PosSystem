@@ -2,8 +2,10 @@ package com.sh.sh.pos.system.user.controller;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.sh.sh.pos.system.exception.UserException;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -33,60 +35,108 @@ import lombok.RequiredArgsConstructor;
 public class UserController {
 
 	private final UserService userService;
+	private final UserMapper userMapper;
 
+	/**
+	 * Get the currently authenticated user's profile.
+	 */
 	@GetMapping("/profile")
-	public ResponseEntity<UserDTO> getUserProfileFromJwtHandler(@RequestHeader("Authorization") String jwt)
-			throws UserException {
-		User user = userService.getUserFromJwtToken(jwt);
-		UserDTO userDTO = UserMapper.toDTO(user);
-		return new ResponseEntity<>(userDTO, HttpStatus.OK);
+	public ResponseEntity<UserDTO> getUserProfile() throws UserException {
+
+		User currentUser = userService.getCurrentUser();
+
+		return ResponseEntity.ok(userMapper.toDTO(currentUser));
 	}
 
-	@GetMapping("/customer")
+	/**
+	 * Get customer list.
+	 *
+	 * Important: UserService must restrict this list
+	 * to the current user's authorized store/branch.
+	 */
+	@GetMapping("/customers")
 	public ResponseEntity<Set<UserDTO>> getCustomerList()
 			throws UserException {
-		Set<User> users = userService.getUserByRole(UserRole.ROLE_CUSTOMER);
-		Set<UserDTO> userDTO = UserMapper.toDTOSet(users);
-		return new ResponseEntity<>(userDTO, HttpStatus.OK);
+
+		Set<User> users = userService.getUserByRole(
+				UserRole.ROLE_CUSTOMER
+		);
+
+		Set<UserDTO> response = users.stream()
+				.map(userMapper::toDTO)
+				.collect(Collectors.toSet());
+
+		return ResponseEntity.ok(response);
 	}
 
-	@GetMapping("/cashier")
-	public ResponseEntity<Set<UserDTO>> getCashierList(@RequestHeader("Authorization") String jwt)
+	/**
+	 * Get cashier list.
+	 *
+	 * Important: UserService must restrict this list
+	 * to the current user's authorized branch/store.
+	 */
+	@GetMapping("/cashiers")
+	public ResponseEntity<Set<UserDTO>> getCashierList()
 			throws UserException {
-		Set<User> users = userService.getUserByRole(UserRole.ROLE_BRANCH_CASHIER);
-		Set<UserDTO> userDTO = UserMapper.toDTOSet(users);
-		return new ResponseEntity<>(userDTO, HttpStatus.OK);
+
+		Set<User> users = userService.getUserByRole(
+				UserRole.ROLE_BRANCH_CASHIER
+		);
+
+		Set<UserDTO> response = users.stream()
+				.map(userMapper::toDTO)
+				.collect(Collectors.toSet());
+
+		return ResponseEntity.ok(response);
 	}
 
-	@GetMapping("/list")
-	public ResponseEntity<List<UserDTO>> getUsersListHandler(
-			@RequestHeader("Authorization") String jwt) throws UserException {
+	/**
+	 * Get users visible to the current user.
+	 */
+	@GetMapping
+	public ResponseEntity<List<UserDTO>> getUsersList()
+			throws UserException {
 
 		List<User> users = userService.getAllUser();
 
-		List<UserDTO> userDTOs = users.stream()
-				.map(UserMapper::toDTO)
+		List<UserDTO> response = users.stream()
+				.map(userMapper::toDTO)
 				.toList();
 
-		return ResponseEntity.ok(userDTOs);
+		return ResponseEntity.ok(response);
 	}
 
+	/**
+	 * Get a user by ID.
+	 *
+	 * UserService must verify that the requested user
+	 * belongs to the current user's authorized scope.
+	 */
 	@GetMapping("/{userId}")
-	public ResponseEntity<UserDTO> getUserByIdHandler(@PathVariable Long userId) throws UserException {
+	public ResponseEntity<UserDTO> getUserById(
+			@PathVariable Long userId
+	) throws UserException {
+
 		User user = userService.getUserById(userId);
-		UserDTO userDTO = UserMapper.toDTO(user);
 
-		return new ResponseEntity<>(userDTO, HttpStatus.OK);
+		return ResponseEntity.ok(userMapper.toDTO(user));
 	}
 
-	@PatchMapping("/update-profile")
-	public ResponseEntity<User> updateUserDetailsHanlder(@RequestBody UpdateUserDto updateData,
-			@RequestHeader("Authorization") String jwt) throws UserException {
-		User user = userService.getUserFromJwtToken(jwt);
-		User updatedUser = userService.updateUser(updateData, user);
-		return ResponseEntity.ok(updatedUser);
+	/**
+	 * Update the currently authenticated user's profile.
+	 */
+	@PatchMapping("/profile")
+	public ResponseEntity<UserDTO> updateUserProfile(
+			@Valid @RequestBody UpdateUserDto updateData
+	) throws UserException {
+
+		User currentUser = userService.getCurrentUser();
+
+		User updatedUser = userService.updateUser(
+				updateData,
+				currentUser
+		);
+
+		return ResponseEntity.ok(userMapper.toDTO(updatedUser));
 	}
-
-	
-
 }

@@ -1,8 +1,10 @@
 package com.sh.sh.pos.system.branch.model;
 
+import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.sh.sh.pos.system.domain.BranchStatus;
@@ -55,13 +57,14 @@ public class Branch {
 	@Column(length = 150)
 	private String email;
 
-	@ElementCollection(fetch = FetchType.LAZY)
-  	@CollectionTable(
-    name = "branch_working_days",
-    joinColumns = @JoinColumn(name = "branch_id")
-  )
-  	@Column(name = "working_day", nullable = false)
-	private List<String> workingDays;
+	@ElementCollection
+	@CollectionTable(
+			name = "branch_working_days",
+			joinColumns = @JoinColumn(name = "branch_id")
+	)
+	@Column(name = "working_day", nullable = false)
+	@Enumerated(EnumType.STRING)
+	private Set<DayOfWeek> workingDays;
 
 	private LocalTime openTime;
 
