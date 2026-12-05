@@ -7,6 +7,7 @@ import com.sh.sh.pos.system.common.request.PageRequestDTO;
 import com.sh.sh.pos.system.common.response.PageResponse;
 import com.sh.sh.pos.system.common.util.PageableUtil;
 
+import com.sh.sh.pos.system.product.dto.request.ProductUpdateRequestDTO;
 import com.sh.sh.pos.system.security.util.SecurityUtil;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +34,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class ProductServiceImpl implements ProductService {
 
     private final ProductRepository productRepository;
@@ -206,107 +208,171 @@ public class ProductServiceImpl implements ProductService {
                 .toList();
     }
 
+    @Override
+    @Transactional
+    public ProductDTO activateProduct(Long id) {
+        Product product = productRepository.findById(id).orElseThrow(
+                () -> new RuntimeException("Product not found for id:" + id));
+
+        securityUtil.checkAuthority(product);
+
+        if(Boolean.TRUE.equals(product.getActive())){
+            throw new IllegalStateException(
+                    "Product is already active"
+            );
+        }
+
+        product.setActive(true);
+
+        Product savedProduct = productRepository.save(product);
+
+        return productMapper.toDTO(savedProduct);
+    }
+
+    @Override
+    @Transactional
+    public ProductDTO deactivateProduct(Long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Product not found" + id));
+
+        securityUtil.checkAuthority(product);
+
+        if (!Boolean.TRUE.equals(product.getActive())) {
+            throw new IllegalStateException(
+                    "Product is already inactive"
+            );
+        }
+
+        product.setActive(false);
+
+        Product savedProduct = productRepository.save(product);
+
+        return productMapper.toDTO(savedProduct);
+    }
+
     // ---------------------------------------------------------
     // UPDATE
     // ---------------------------------------------------------
 
     @Override
     @Transactional
-    public ProductDTO updateProduct(Long id, ProductDTO productDTO) {
+    public ProductDTO updateProduct(
+            Long id,
+            ProductUpdateRequestDTO requestDTO) {
 
-        Product product = findProduct(id);
+        if (id == null) {
+            throw new UserException("Product ID is required.");
+        }
 
-        if (productDTO == null) {
+        if (requestDTO == null) {
             throw new UserException("Product update request is required.");
         }
 
-        // Verify access to the product's existing store.
-        securityUtil.checkAuthority(product.getStore());
+        // 1. Find existing product
+        Product product = findProduct(id);
 
-        // Do not allow an update to move a product to another store.
-        if (productDTO.getStoreId() != null
-                && !productDTO.getStoreId().equals(product.getStore().getId())) {
-            throw new AccessDeniedException(
-                    "You cannot move a product to another store."
-            );
+        // 2. Check access to the product's store
+        Store store = product.getStore();
+
+        if (store == null) {
+            throw new UserException("Product is not assigned to a store.");
         }
 
-        // Validate only when the client submits a value.
-        Long storeId = product.getStore().getId();
+        securityUtil.checkAuthority(store);
 
-        if (productDTO.getSku() != null) {
-            validateSkuUnique(
-                    productDTO.getSku(),
-                    storeId,
-                    id
-            );
+        Long storeId = store.getId();
+
+        // 3. Update name
+        if (requestDTO.getName() != null) {
+            if (requestDTO.getName().isBlank()) {
+                throw new UserException("Product name cannot be blank.");
+            }
+
+            product.setName(requestDTO.getName().trim());
         }
 
-        if (productDTO.getBarcode() != null) {
-            validateBarcodeUnique(
-                    productDTO.getBarcode(),
-                    storeId,
-                    id
-            );
+        // 4. Update SKU
+        if (requestDTO.getSku() != null) {
+            String sku = requestDTO.getSku().trim();
+
+            if (sku.isBlank()) {
+                throw new UserException("SKU cannot be blank.");
+            }
+
+            validateSkuUnique(sku, storeId, id);
+            product.setSku(sku);
         }
 
-        // Null means: keep the existing value.
-        applyIfPresent(productDTO.getName(), product::setName);
-        applyIfPresent(productDTO.getDescription(), product::setDescription);
-        applyIfPresent(productDTO.getSku(), product::setSku);
-        applyIfPresent(productDTO.getBarcode(), product::setBarcode);
-        applyIfPresent(productDTO.getImage(), product::setImage);
-        applyIfPresent(productDTO.getMrp(), product::setMrp);
-        applyIfPresent(productDTO.getSellingPrice(), product::setSellingPrice);
-        applyIfPresent(productDTO.getCostPrice(), product::setCostPrice);
-        applyIfPresent(productDTO.getBrand(), product::setBrand);
+        // 5. Update barcode
+        if (requestDTO.getBarcode() != null) {
+            String barcode = requestDTO.getBarcode().trim();
+
+            if (barcode.isBlank()) {
+                throw new UserException("Barcode cannot be blank.");
+            }
+
+            validateBarcodeUnique(barcode, storeId, id);
+            product.setBarcode(barcode);
+        }
+
+        // 6. Update normal fields
+        applyIfPresent(requestDTO.getDescription(), product::setDescription);
+        applyIfPresent(requestDTO.getSellingPrice(), product::setSellingPrice);
+        applyIfPresent(requestDTO.getCostPrice(), product::setCostPrice);
+        applyIfPresent(requestDTO.getMrp(), product::setMrp);
+        applyIfPresent(requestDTO.getImage(), product::setImage);
+        applyIfPresent(requestDTO.getBrand(), product::setBrand);
         applyIfPresent(
-                productDTO.getDefaultReorderLevel(),
+                requestDTO.getDefaultReorderLevel(),
                 product::setDefaultReorderLevel
         );
-        applyIfPresent(productDTO.getActive(), product::setActive);
-        applyIfPresent(productDTO.getWeight(), product::setWeight);
+        applyIfPresent(requestDTO.getActive(), product::setActive);
+        applyIfPresent(requestDTO.getWeight(), product::setWeight);
 
-        // Convert the submitted unit to the entity enum.
-        if (productDTO.getUnit() != null
-                && !productDTO.getUnit().isBlank()) {
+        // 7. Update unit
+        if (requestDTO.getUnit() != null) {
+            if (requestDTO.getUnit().isBlank()) {
+                throw new UserException("Unit cannot be blank.");
+            }
 
             try {
                 product.setUnit(
                         UnitType.valueOf(
-                                productDTO.getUnit().trim().toUpperCase()
+                                requestDTO.getUnit().trim().toUpperCase()
                         )
                 );
             } catch (IllegalArgumentException exception) {
                 throw new UserException(
-                        "Invalid unit type: " + productDTO.getUnit()
-                                + ". Valid values: "
-                                + java.util.Arrays.toString(UnitType.values())
+                        "Invalid unit type: " + requestDTO.getUnit()
                 );
             }
         }
 
-        // Update relationships only when IDs are provided.
-        if (productDTO.getCategoryId() != null) {
-            product.setCategory(
-                    resolveCategory(
-                            productDTO.getCategoryId(),
-                            product.getStore().getId()
-                    )
+        // 8. Update category
+        if (requestDTO.getCategoryId() != null) {
+            Category category = resolveCategory(
+                    requestDTO.getCategoryId(),
+                    storeId
             );
+
+            product.setCategory(category);
         }
 
-        if (productDTO.getSupplierId() != null) {
-            product.setSupplier(
-                    resolveSupplier(
-                            productDTO.getSupplierId(),
-                            product.getStore().getId()
-                    )
+        // 9. Update supplier
+        if (requestDTO.getSupplierId() != null) {
+            Supplier supplier = resolveSupplier(
+                    requestDTO.getSupplierId(),
+                    storeId
             );
+
+            product.setSupplier(supplier);
         }
 
+        // 10. Save
         Product updatedProduct = productRepository.save(product);
 
+        // 11. Return response DTO
         return productMapper.toDTO(updatedProduct);
     }
 
@@ -445,17 +511,7 @@ public class ProductServiceImpl implements ProductService {
                 ));
     }
 
-    private Category findCategory(Long categoryId) {
 
-        if (categoryId == null) {
-            return null;
-        }
-
-        return categoryRepository.findById(categoryId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Category not found with id: " + categoryId
-                ));
-    }
     private Category resolveCategory(Long categoryId, Long storeId) {
 
         if (categoryId == null) {

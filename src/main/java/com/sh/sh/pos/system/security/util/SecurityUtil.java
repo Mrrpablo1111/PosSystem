@@ -27,8 +27,20 @@ public class SecurityUtil {
         if(user == null){
             throw new AccessDeniedException("User is not authenticated");
         }
+
+        if(user.getId() == null){
+            throw new AccessDeniedException("Authentication user has no valid ID");
+        }
+        if (user.getRole() == null) {
+            throw new AccessDeniedException(
+                    "User role is not assigned."
+            );
+        }
+
         return user;
     }
+
+
 
 
     // Get the current
@@ -36,6 +48,13 @@ public class SecurityUtil {
         return getCurrentUser().getId();
     }
 
+    public UserRole getCurrentUserRole() {
+        return getCurrentUser().getRole();
+    }
+
+    public boolean isSuperAdmin() {
+        return getCurrentUserRole() == UserRole.ROLE_ADMIN;
+    }
 
     public void checkAuthority(Store store) {
         if (store == null) {
@@ -44,48 +63,45 @@ public class SecurityUtil {
 
         User user = getCurrentUser();
 
-        UserRole role = user.getRole();
+        switch (user.getRole()){
+            case ROLE_ADMIN:
+                return;
 
-        if (role == UserRole.ROLE_STORE_ADMIN) {
+            case ROLE_BRANCH_ADMIN:
+                requireStoreAdmin(store, user);
 
-            boolean isStoreAdmin =
-                    store.getStoreAdmin() != null &&
-                            Objects.equals(
-                                    store.getStoreAdmin().getId(),
-                                    user.getId()
-                            );
+            case ROLE_STORE_MANAGER:
+                requireStoreMembership(store, user);
+                return;
 
-            if (!isStoreAdmin) {
+            case ROLE_BRANCH_MANAGER:
                 throw new AccessDeniedException(
-                        "You are not authorized to manage this store"
+                        "Branch Manager cannot access store-wide resources"
                 );
-            }
 
-            return;
+            default:
+                throw new AccessDeniedException(
+                        "Your role is not permitted to access this store"
+                );
         }
 
-        if (role == UserRole.ROLE_STORE_MANAGER ||
-                role == UserRole.ROLE_BRANCH_MANAGER) {
+    }
 
-            boolean belongsToStore =
-                    user.getStore() != null &&
-                            Objects.equals(
-                                    user.getStore().getId(),
-                                    store.getId()
-                            );
+    private void requireStoreAdmin(Store store,  User user){
+        boolean isOwner = store.getStoreAdmin() != null && Objects.equals(store.getStoreAdmin().getId(), user.getId());
 
-            if (!belongsToStore) {
-                throw new AccessDeniedException(
-                        "You are not authorized to access this store"
-                );
-            }
+        if(!isOwner){
+            throw new AccessDeniedException("You are not authorized to manage this store");
+        }
+    }
 
-            return;
+    private void requireStoreMembership(Store store, User user){
+        boolean belongToStore = user.getStore() != null && Objects.equals(user.getStore().getId(), store.getId());
+
+        if(!belongToStore){
+            throw new AccessDeniedException("You are not authorized to access this store");
         }
 
-        throw new AccessDeniedException(
-                "Your role is not permitted to perform this action"
-        );
     }
 
     public void checkAuthority(Branch branch) {
@@ -93,12 +109,55 @@ public class SecurityUtil {
             throw new AccessDeniedException("Branch not found");
         }
 
-        checkAuthority(branch.getStore());
+        if(branch.getStore() == null){
+            throw new AccessDeniedException("Branch is not assigned to this store");
+        }
+
+        User  user = getCurrentUser();
+        switch (user.getRole()){
+            case ROLE_STORE_ADMIN:
+                requireStoreAdmin(branch.getStore(), user);
+                return;
+
+            case ROLE_STORE_MANAGER:
+                requireStoreMembership(branch.getStore(), user);
+                return;
+
+            case ROLE_BRANCH_MANAGER:
+
+                boolean isAssignedManager =
+                        branch.getManager() != null &&
+                                Objects.equals(
+                                        branch.getManager().getId(),
+                                        user.getId()
+                                );
+
+                if (!isAssignedManager) {
+                    throw new AccessDeniedException(
+                            "You are not authorized to access this branch"
+                    );
+                }
+
+                return;
+
+            default:
+                throw new AccessDeniedException(
+                        "Your role is not permitted to access this branch"
+                );
+        }
     }
 
     public void checkAuthority(Inventory inventory) {
         if (inventory == null) {
-            throw new AccessDeniedException("Inventory not found");
+            throw new AccessDeniedException(
+                    "Inventory is not available"
+            );
+        }
+
+        if (inventory.getBranch() == null) {
+            throw new AccessDeniedException(
+                    "Inventory is not assigned to a branch"
+            );
         }
 
         checkAuthority(inventory.getBranch());
@@ -108,7 +167,12 @@ public class SecurityUtil {
         if (product == null) {
             throw new AccessDeniedException("Product not found");
         }
-
+        Store store = product.getStore();
+        if (store == null) {
+            throw new AccessDeniedException(
+                    "Product is not assigned to a store."
+            );
+        }
         checkAuthority(product.getStore());
 
     }

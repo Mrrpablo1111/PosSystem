@@ -2,6 +2,7 @@ package com.sh.sh.pos.system.product.controller;
 
 import java.util.List;
 
+import com.sh.sh.pos.system.product.dto.request.ProductUpdateRequestDTO;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -113,10 +114,10 @@ public class ProductController {
 	@PreAuthorize("hasAnyRole('STORE_ADMIN', 'STORE_MANAGER')")
 	public ResponseEntity<ProductDTO> updateProduct(
 			@PathVariable Long id,
-			@RequestBody ProductDTO productDTO) {
+			@Valid @RequestBody ProductUpdateRequestDTO requestDTO) {
 
 		ProductDTO updatedProduct =
-				productService.updateProduct(id, productDTO);
+				productService.updateProduct(id, requestDTO);
 
 		return ResponseEntity.ok(updatedProduct);
 	}
@@ -126,12 +127,32 @@ public class ProductController {
 	// ---------------------------------------------------------
 
 	@DeleteMapping("/{id}")
-	@PreAuthorize("hasAnyRole('STORE_ADMIN', 'STORE_MANAGER')")
+	@PreAuthorize("hasAnyRole('ADMIN','STORE_ADMIN', 'STORE_MANAGER')")
 	public ResponseEntity<Void> deleteProduct(
 			@PathVariable Long id) {
 
 		productService.deleteProduct(id);
 
 		return ResponseEntity.noContent().build();
+	}
+
+	@PatchMapping("/{id}/activate")
+	@PreAuthorize("hasAnyRole('STORE_ADMIN', 'STORE_MANAGER')")
+	public ResponseEntity<ProductDTO> activateProduct(
+			@PathVariable Long id) {
+
+		return ResponseEntity.ok(
+				productService.activateProduct(id)
+		);
+	}
+
+	@PatchMapping("/{id}/deactivate")
+	@PreAuthorize("hasAnyRole('STORE_ADMIN', 'STORE_MANAGER')")
+	public ResponseEntity<ProductDTO> deactivateProduct(
+			@PathVariable Long id) {
+
+		return ResponseEntity.ok(
+				productService.deactivateProduct(id)
+		);
 	}
 }

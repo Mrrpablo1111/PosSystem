@@ -40,10 +40,20 @@ public class JwtValidator extends OncePerRequestFilter {
                                     FilterChain filterChain)
             throws ServletException, IOException {
 
+        String uri = request.getRequestURI();
+        log.debug(
+                "JWT filter running: method={}, uri={}",
+                request.getMethod(),
+                uri
+        );
+
+
+
         String header =
                 request.getHeader(JwtConstant.JWT_HEADER);
 
-     
+
+
         //  No Authorization header
 
         if (header == null || header.isBlank()) {
@@ -68,177 +78,114 @@ public class JwtValidator extends OncePerRequestFilter {
 
         String token =
                 header.substring(7).trim();
+        log.debug(
+                "JWT token format: length={}, containsTwoDots={}, startsWithEyJ={}",
+                token.length(),
+                token.chars().filter(ch -> ch == '.').count() == 2,
+                token.startsWith("eyJ")
+        );
 
         if (token.isBlank()) {
+            log.warn("Empty Bearer token: {}", uri);
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        Authentication currentAuthentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (currentAuthentication != null
+                && currentAuthentication.isAuthenticated()
+                && currentAuthentication.getPrincipal() instanceof UserPrincipal) {
 
             filterChain.doFilter(request, response);
             return;
         }
 
+
+
         try {
 
-            Authentication currentAuthentication =
-                    SecurityContextHolder
-                            .getContext()
-                            .getAuthentication();
-
-            if (currentAuthentication != null
-                    && currentAuthentication.isAuthenticated()) {
-
-                filterChain.doFilter(request, response);
-                return;
-            }
-
-
-            //  Validate ACCESS token
-            // JwtProvider checks:
-            // - signature
-            // - expiration
-            // - token type
-         
-
+            // 4. Validate Access Token
             if (!jwtProvider.validateAccessToken(token)) {
-
-                log.debug(
-                        "Invalid or expired access token"
-                );
-
+                log.warn("Invalid or expired Access Token: {}", uri);
                 SecurityContextHolder.clearContext();
-
+                filterChain.doFilter(request, response);
+                return;
+            }
+            log.info("STEP 1: Access token validated");
+            // 5. Check blacklist
+            if (!jwtBlackListService.isBlacklisted(token)) {
+                log.warn("Blacklisted Access Token: {}", uri);
+                SecurityContextHolder.clearContext();
                 filterChain.doFilter(request, response);
                 return;
             }
 
-            // 5. Check JWT blacklist
-            // Logout puts the access token into Redis blacklist.
-          
+            log.info("STEP 2: Token blacklist check passed");
+            // 6. Extract user ID
+            Long userId = jwtProvider.getUserIdFromToken(token);
+            log.info("STEP 3: User ID extracted: {}", userId);
 
-            if (jwtBlackListService.isBlacklisted(token)) {
-
-                log.debug(
-                        "Rejected blacklisted JWT"
-                );
-
-                SecurityContextHolder.clearContext();
-
-                filterChain.doFilter(request, response);
-                return;
-            }
-
-
-            // Get user ID from JWT subject           
-
-            Long userId =
-                    jwtProvider.getUserIdFromToken(token);
-
-        
-            // Load current user from database
-            // Do NOT trust role/authority from JWT.
-
-            User user =
-                    userRepository.findById(userId)
-                            .orElse(null);
+            // 7. Load user
+            User user = userRepository.findById(userId)
+                    .orElse(null);
 
             if (user == null) {
-
-                log.debug(
-                        "User not found for JWT → userId={}",
-                        userId
-                );
-
+                log.warn("User not found for JWT: userId={}", userId);
                 SecurityContextHolder.clearContext();
-
                 filterChain.doFilter(request, response);
                 return;
             }
+            log.info("STEP 4: User loaded");
 
-
-            // Check user status
-            // Add more account-status rules here later if your
-            // User entity gets fields such as:
-            // enabled
-            // locked
-            // verified
-            // deleted
-
-
+            // 8. Check verification
             if (Boolean.FALSE.equals(user.getVerified())) {
-
-                log.debug(
-                        "User is not verified → userId={}",
-                        userId
-                );
-
+                log.warn("Unverified user: userId={}", userId);
                 SecurityContextHolder.clearContext();
-
                 filterChain.doFilter(request, response);
                 return;
             }
+            log.info("STEP 5: User verification passed");
 
-            // =====================================================
-            // 9. Create UserPrincipal
-            //
-            // UserPrincipal gets the current role from User.
-            // =====================================================
-
-            UserPrincipal userPrincipal =
-                    new UserPrincipal(user);
-
-            // =====================================================
-            // 10. Create Spring Security Authentication
-            // =====================================================
-
+            // 9. Create application principal
+            UserPrincipal userPrincipal = new UserPrincipal(user);
+            log.info("STEP 6: UserPrincipal created");
+            // 10. Create authenticated Authentication
             Authentication authentication =
                     new UsernamePasswordAuthenticationToken(
                             userPrincipal,
                             null,
                             userPrincipal.getAuthorities()
                     );
-
-            // =====================================================
-            // 11. Store authentication
-            // =====================================================
-
-            SecurityContextHolder
-                    .getContext()
+            log.info(
+                    "STEP 7: Authentication established. UserId={}, Authorities={}",
+                    userId,
+                    userPrincipal.getAuthorities()
+            );
+            // 11. Set SecurityContext
+            SecurityContextHolder.getContext()
                     .setAuthentication(authentication);
 
             log.debug(
-                    "JWT authentication successful → userId={} role={}",
-                    user.getId(),
-                    user.getRole()
+                    "JWT authentication successful: userId={}, authorities={}",
+                    userId,
+                    userPrincipal.getAuthorities()
             );
 
         } catch (Exception e) {
 
-            // =====================================================
-            // 12. Never keep invalid authentication
-            // =====================================================
-
             SecurityContextHolder.clearContext();
 
             log.debug(
-                    "JWT authentication failed → {}",
-                    e.getMessage()
+                    "JWT filter running: method={}, uri={}, authorizationHeaderPresent={}",
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    request.getHeader(JwtConstant.JWT_HEADER) != null
             );
         }
 
-        // =========================================================
-        // 13. Continue request
-        // =========================================================
-
+        // 12. Continue filter chain
         filterChain.doFilter(request, response);
     }
-
-    /**
-     * Turns the token's authority list (e.g. "ROLE_WAREHOUSE_MANAGER") into
-     * the full authority set: the role itself PLUS every permission that role
-     * grants via RolePermissions.
-     *
-     * Expanding here — at validation time, not at token creation — means
-     * editing RolePermissions takes effect on the very next request, without
-     * waiting for tokens to expire or forcing re-login. It also keeps JWTs
-     * small: the token carries one role, not fifty permission strings.
-     */
-   
 }

@@ -2,6 +2,7 @@ package com.sh.sh.pos.system.security.config;
 
 import com.sh.sh.pos.system.security.handler.CustomAuthenticationEntryPoint;
 import com.sh.sh.pos.system.security.filter.JwtValidator;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -77,6 +78,18 @@ public class SecurityConfig {
                                                                 .authenticationEntryPoint(authEntryPoint))
                                 .build();
 
+        }
+        @Bean
+        public FilterRegistrationBean<JwtValidator> jwtValidatorFilterRegistration(
+                JwtValidator jwtValidator) {
+
+                FilterRegistrationBean<JwtValidator> registration =
+                        new FilterRegistrationBean<>();
+
+                registration.setFilter(jwtValidator);
+                registration.setEnabled(false);
+
+                return registration;
         }
 
         @Bean
