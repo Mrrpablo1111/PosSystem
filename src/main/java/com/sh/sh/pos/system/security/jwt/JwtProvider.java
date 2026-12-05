@@ -95,15 +95,7 @@ public class JwtProvider {
 
     }
 
-    public String getTokenType(String token) {
-        // Claims claims = Jwts.parser()
-        // .verifyWith(key)
-        // .build()
-        // .parseSignedClaims(jwt)
-        // .getPayload();
 
-        return parseClaims(token).get("type", String.class);
-    }
 
     // Rdis-blacklist
     public long getRemainingExpiration(String token) {
@@ -134,7 +126,7 @@ public class JwtProvider {
 
         try {
             Claims claims = parseClaims(token);
-            return "ACCESS".equals(claims.get("type"));
+            return "ACCESS".equals(claims.get("type", String.class));
         } catch (Exception e) {
             log.warn("Invalid access token: {}", e.getMessage());
             return false;
@@ -146,7 +138,7 @@ public class JwtProvider {
 
         try {
             Claims claims = parseClaims(token);
-            return "REFRESH".equals(claims.get("type"));
+            return "REFRESH".equals(claims.get("type", String.class));
         } catch (Exception e) {
             log.debug("Invalid refresh token: {}", e.getMessage());
             return false;
@@ -165,17 +157,29 @@ public class JwtProvider {
             cleanToken = cleanToken.substring(7).trim();
         }
         try {
+            String[] parts = cleanToken.split("\\.", -1);
 
+            log.debug(
+                    "JWT sections: headerLength={}, payloadLength={}, signatureLength={}",
+                    parts[0].length(),
+                    parts[1].length(),
+                    parts[2].length()
+            );
+
+            String decodedHeader = new String(
+                    java.util.Base64.getUrlDecoder().decode(parts[0]),
+                    StandardCharsets.UTF_8
+            );
+
+            log.debug("JWT decoded header: {}", decodedHeader);
             return Jwts.parser()
                     .verifyWith(key)
                     .build()
                     .parseSignedClaims(cleanToken)
                     .getPayload();
-
         } catch (Exception e) {
-
-            throw new InvalidTokenException(
-                    "Invalid or expired token");
+            log.error("JWT parsing failed: {}", e.getMessage(), e);
+            throw new InvalidTokenException("Invalid JWT");
         }
     }
 
