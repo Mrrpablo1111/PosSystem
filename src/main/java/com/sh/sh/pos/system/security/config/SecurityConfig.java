@@ -1,5 +1,6 @@
 package com.sh.sh.pos.system.security.config;
 
+import com.sh.sh.pos.system.security.handler.CustomAccessDeniedHandler;
 import com.sh.sh.pos.system.security.handler.CustomAuthenticationEntryPoint;
 import com.sh.sh.pos.system.security.filter.JwtValidator;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -30,7 +31,7 @@ public class SecurityConfig {
         private final CustomAuthenticationEntryPoint authEntryPoint;
 
         private final JwtValidator jwtValidator;
-
+        private final CustomAccessDeniedHandler accessDeniedHandler;
     
 
         // ── Public endpoints ──────────────────────────────────────────────────────
@@ -75,18 +76,19 @@ public class SecurityConfig {
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                                 .exceptionHandling(
                                                 exceptionHandler -> exceptionHandler
-                                                                .authenticationEntryPoint(authEntryPoint))
+                                                                .authenticationEntryPoint(authEntryPoint)
+                                                                .accessDeniedHandler(accessDeniedHandler)
+                                )
                                 .build();
 
         }
         @Bean
-        public FilterRegistrationBean<JwtValidator> jwtValidatorFilterRegistration(
+        public FilterRegistrationBean<JwtValidator> jwtValidatorRegistration(
                 JwtValidator jwtValidator) {
 
                 FilterRegistrationBean<JwtValidator> registration =
-                        new FilterRegistrationBean<>();
+                        new FilterRegistrationBean<>(jwtValidator);
 
-                registration.setFilter(jwtValidator);
                 registration.setEnabled(false);
 
                 return registration;
