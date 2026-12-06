@@ -1,9 +1,14 @@
 package com.sh.sh.pos.system.security.handler;
 
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sh.sh.pos.system.common.response.ApiErrorResponse;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
@@ -11,16 +16,25 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 
 @Component
+@RequiredArgsConstructor
 public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint{
+
+	private final ObjectMapper objectMapper;
 
 	@Override
 	public void commence(HttpServletRequest request, HttpServletResponse response,
 			AuthenticationException authException) throws IOException, ServletException {
-		 response.setContentType("application/json");
-	     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-	     response.getWriter().write("{\"message\": \"" + authException.getMessage() + "\"}");
-	       
-		
+
+		response.setStatus(HttpStatus.UNAUTHORIZED.value());
+
+		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+
+		ApiErrorResponse body = ApiErrorResponse.of(
+				"Authentication is required. Please provide a valid access token."
+		);
+
+		objectMapper.writeValue(response.getOutputStream(), body);
+
 	}
 
 }

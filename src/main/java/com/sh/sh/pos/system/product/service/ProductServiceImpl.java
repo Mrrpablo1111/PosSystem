@@ -1,6 +1,8 @@
 package com.sh.sh.pos.system.product.service;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import com.sh.sh.pos.system.common.request.PageRequestDTO;
@@ -285,11 +287,15 @@ public class ProductServiceImpl implements ProductService {
 
         // 3. Update name
         if (requestDTO.getName() != null) {
-            if (requestDTO.getName().isBlank()) {
-                throw new UserException("Product name cannot be blank.");
+            String name = requestDTO.getName().trim();
+            if(name.isBlank()){
+                throw new UserException("Product name cannot be blank");
             }
 
-            product.setName(requestDTO.getName().trim());
+            validateChanged("Product name", name, product.getName());
+
+            product.setName(name);
+
         }
 
         // 4. Update SKU
@@ -300,8 +306,24 @@ public class ProductServiceImpl implements ProductService {
                 throw new UserException("SKU cannot be blank.");
             }
 
-            validateSkuUnique(sku, storeId, id);
-            product.setSku(sku);
+            if (!Objects.equals(sku, product.getSku())) {
+                validateSkuUnique(sku, storeId, id);
+                product.setSku(sku);
+            }
+        }
+
+        if (requestDTO.getSellingPrice() != null) {
+
+            if (product.getSellingPrice() != null
+                    && requestDTO.getSellingPrice()
+                    .compareTo(product.getSellingPrice()) == 0) {
+
+                throw new UserException(
+                        "Selling price is already the same as the current value."
+                );
+            }
+
+            product.setSellingPrice(requestDTO.getSellingPrice());
         }
 
         // 5. Update barcode
@@ -312,62 +334,127 @@ public class ProductServiceImpl implements ProductService {
                 throw new UserException("Barcode cannot be blank.");
             }
 
+            if (Objects.equals(barcode, product.getBarcode())) {
+                throw new UserException("Barcode is not the same as the current values.");
+            }
             validateBarcodeUnique(barcode, storeId, id);
             product.setBarcode(barcode);
         }
 
         // 6. Update normal fields
-        applyIfPresent(requestDTO.getDescription(), product::setDescription);
-        applyIfPresent(requestDTO.getSellingPrice(), product::setSellingPrice);
-        applyIfPresent(requestDTO.getCostPrice(), product::setCostPrice);
-        applyIfPresent(requestDTO.getMrp(), product::setMrp);
-        applyIfPresent(requestDTO.getImage(), product::setImage);
-        applyIfPresent(requestDTO.getBrand(), product::setBrand);
-        applyIfPresent(
+        applyIfChanged(
+                requestDTO.getDescription(),
+                product.getDescription(),
+                product::setDescription
+        );
+
+        applyBigDecimalIfChanged(
+                requestDTO.getSellingPrice(),
+                product.getSellingPrice(),
+                product::setSellingPrice
+        );
+
+        applyBigDecimalIfChanged(
+                requestDTO.getCostPrice(),
+                product.getCostPrice(),
+                product::setCostPrice
+        );
+
+        applyBigDecimalIfChanged(
+                requestDTO.getMrp(),
+                product.getMrp(),
+                product::setMrp
+        );
+
+        applyIfChanged(
+                requestDTO.getImage(),
+                product.getImage(),
+                product::setImage
+        );
+
+        applyIfChanged(
+                requestDTO.getBrand(),
+                product.getBrand(),
+                product::setBrand
+        );
+
+        applyIfChanged(
                 requestDTO.getDefaultReorderLevel(),
+                product.getDefaultReorderLevel(),
                 product::setDefaultReorderLevel
         );
-        applyIfPresent(requestDTO.getActive(), product::setActive);
-        applyIfPresent(requestDTO.getWeight(), product::setWeight);
+
+        applyIfChanged(
+                requestDTO.getWeight(),
+                product.getWeight(),
+                product::setWeight
+        );
 
         // 7. Update unit
         if (requestDTO.getUnit() != null) {
+
             if (requestDTO.getUnit().isBlank()) {
                 throw new UserException("Unit cannot be blank.");
             }
 
+            UnitType unit;
+
             try {
-                product.setUnit(
-                        UnitType.valueOf(
-                                requestDTO.getUnit().trim().toUpperCase()
-                        )
+                unit = UnitType.valueOf(
+                        requestDTO.getUnit().trim().toUpperCase()
                 );
             } catch (IllegalArgumentException exception) {
                 throw new UserException(
                         "Invalid unit type: " + requestDTO.getUnit()
                 );
             }
+
+            if (product.getUnit() != unit) {
+                product.setUnit(unit);
+            }
         }
 
         // 8. Update category
         if (requestDTO.getCategoryId() != null) {
-            Category category = resolveCategory(
-                    requestDTO.getCategoryId(),
-                    storeId
-            );
 
-            product.setCategory(category);
+            boolean categoryChanged =
+                    product.getCategory() == null
+                            || !Objects.equals(
+                            product.getCategory().getId(),
+                            requestDTO.getCategoryId()
+                    );
+
+            if (categoryChanged) {
+                Category category = resolveCategory(
+                        requestDTO.getCategoryId(),
+                        storeId
+                );
+
+                product.setCategory(category);
+            }
         }
 
         // 9. Update supplier
         if (requestDTO.getSupplierId() != null) {
-            Supplier supplier = resolveSupplier(
-                    requestDTO.getSupplierId(),
-                    storeId
-            );
 
-            product.setSupplier(supplier);
+            boolean supplierChanged =
+                    product.getSupplier() == null
+                            || !Objects.equals(
+                            product.getSupplier().getId(),
+                            requestDTO.getSupplierId()
+                    );
+
+            if (supplierChanged) {
+                Supplier supplier = resolveSupplier(
+                        requestDTO.getSupplierId(),
+                        storeId
+                );
+
+                product.setSupplier(supplier);
+            }
         }
+
+
 
         // 10. Save
         Product updatedProduct = productRepository.save(product);
@@ -535,12 +622,40 @@ public class ProductServiceImpl implements ProductService {
                 ));
     }
 
-    private static <T> void applyIfPresent(
-            T value,
-            Consumer<T> setter
-    ) {
-        if (value != null) {
-            setter.accept(value);
+    private static <T> void applyIfChanged(
+            T newValue,
+            T currentValue,
+            Consumer<T> setter) {
+
+        if (newValue != null
+                && !Objects.equals(newValue, currentValue)) {
+            setter.accept(newValue);
+        }
+    }
+
+    private static <T> void validateChanged(
+            String fieldName,
+            T newValue,
+            T currentValue) {
+
+        if (newValue != null
+                && Objects.equals(newValue, currentValue)) {
+            throw new UserException(
+                    fieldName + " is already the same as the current value."
+            );
+        }
+    }
+
+    private static void applyBigDecimalIfChanged(
+            BigDecimal newValue,
+            BigDecimal currentValue,
+            Consumer<BigDecimal> setter) {
+
+        if (newValue != null
+                && (currentValue == null
+                || newValue.compareTo(currentValue) != 0)) {
+
+            setter.accept(newValue);
         }
     }
 }

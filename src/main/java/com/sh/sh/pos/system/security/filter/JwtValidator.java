@@ -102,6 +102,12 @@ public class JwtValidator extends OncePerRequestFilter {
             return;
         }
 
+        log.info("AUTH CHECK AFTER SET: authenticated={}, principal={}, authorities={}",
+                currentAuthentication != null && currentAuthentication.isAuthenticated(),
+                currentAuthentication != null
+                        ? currentAuthentication.getPrincipal().getClass().getSimpleName()
+                        : "null",
+                currentAuthentication != null ? currentAuthentication.getAuthorities() : "none");
 
 
         try {
@@ -115,7 +121,7 @@ public class JwtValidator extends OncePerRequestFilter {
             }
             log.info("STEP 1: Access token validated");
             // 5. Check blacklist
-            if (!jwtBlackListService.isBlacklisted(token)) {
+            if (jwtBlackListService.isBlacklisted(token)) {
                 log.warn("Blacklisted Access Token: {}", uri);
                 SecurityContextHolder.clearContext();
                 filterChain.doFilter(request, response);
@@ -173,17 +179,16 @@ public class JwtValidator extends OncePerRequestFilter {
                     userPrincipal.getAuthorities()
             );
 
-        } catch (Exception e) {
+        }catch (Exception e) {
+                SecurityContextHolder.clearContext();
 
-            SecurityContextHolder.clearContext();
-
-            log.debug(
-                    "JWT filter running: method={}, uri={}, authorizationHeaderPresent={}",
-                    request.getMethod(),
-                    request.getRequestURI(),
-                    request.getHeader(JwtConstant.JWT_HEADER) != null
-            );
-        }
+                log.error(
+                        "JWT authentication failed: method={}, uri={}",
+                        request.getMethod(),
+                        uri,
+                        e
+                );
+            }
 
         // 12. Continue filter chain
         filterChain.doFilter(request, response);

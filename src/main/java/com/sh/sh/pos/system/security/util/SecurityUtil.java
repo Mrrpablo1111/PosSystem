@@ -63,12 +63,13 @@ public class SecurityUtil {
 
         User user = getCurrentUser();
 
-        switch (user.getRole()){
+        switch (user.getRole()) {
             case ROLE_ADMIN:
                 return;
 
-            case ROLE_BRANCH_ADMIN:
+            case ROLE_STORE_ADMIN, ROLE_BRANCH_ADMIN:
                 requireStoreAdmin(store, user);
+                return;
 
             case ROLE_STORE_MANAGER:
                 requireStoreMembership(store, user);
@@ -84,7 +85,6 @@ public class SecurityUtil {
                         "Your role is not permitted to access this store"
                 );
         }
-
     }
 
     private void requireStoreAdmin(Store store,  User user){
