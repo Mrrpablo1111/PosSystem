@@ -3,6 +3,7 @@ package com.sh.sh.pos.system.security.handler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sh.sh.pos.system.common.response.ApiErrorResponse;
+import com.sh.sh.pos.system.common.response.ApiResponse;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,7 +30,7 @@ public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint{
 
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 
-		ApiErrorResponse body = ApiErrorResponse.of(
+		ApiResponse<Void> body = ApiResponse.error(
 				"Authentication is required. Please provide a valid access token."
 		);
 

@@ -84,6 +84,12 @@ public class Product {
 	@Builder.Default
 	private Boolean active = true;
 
+	@Column(name = "deactivated_at")
+	private LocalDateTime deactivatedAt;
+
+	@Column(name = "deactivated_by")
+	private Long deactivatedBy;
+
 	private Double weight;
 
 	@ManyToOne(fetch = FetchType.LAZY)
