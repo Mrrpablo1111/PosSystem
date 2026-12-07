@@ -25,6 +25,8 @@ public class ProductDTO {
 	private String brand;
 	private String image;
 	private Boolean active;
+	private LocalDateTime deactivatedAt;
+	private Long deactivatedBy;
 	private Double weight;
 	private Long supplierId;
 	private String supplierName;

@@ -1,6 +1,6 @@
 package com.sh.sh.pos.system.exception;
 
-import com.sh.sh.pos.system.common.response.ApiErrorResponse;
+import com.sh.sh.pos.system.common.response.ApiResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 
@@ -27,7 +27,7 @@ public class GlobalExceptionHandler {
 
     // 1. Business validation errors
     @ExceptionHandler(UserException.class)
-    public ResponseEntity<ApiErrorResponse> handleUserException(
+    public ResponseEntity<ApiResponse<Void>> handleUserException(
             UserException exception) {
 
         return buildResponse(
@@ -35,10 +35,9 @@ public class GlobalExceptionHandler {
                 exception.getMessage()
         );
     }
-
     // 2. Resource not found
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiErrorResponse> handleNotFound(
+    public ResponseEntity<ApiResponse<Void>> handleNotFound(
             ResourceNotFoundException exception) {
 
         return buildResponse(
@@ -47,9 +46,10 @@ public class GlobalExceptionHandler {
         );
     }
 
-    // 3. Authorization errors
+
+    // Authorization failure
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ApiErrorResponse> handleAccessDenied(
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(
             AccessDeniedException exception) {
 
         return buildResponse(
@@ -60,8 +60,8 @@ public class GlobalExceptionHandler {
 
     // 4. DTO validation errors (@Valid)
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiErrorResponse> handleValidation(
-            MethodArgumentNotValidException exception) {
+    public ResponseEntity<ApiResponse<Map<String, String>>>
+    handleValidation(MethodArgumentNotValidException exception) {
 
         Map<String, String> errors = new LinkedHashMap<>();
 
@@ -76,63 +76,63 @@ public class GlobalExceptionHandler {
             );
         }
 
-        ApiErrorResponse body = ApiErrorResponse.validation(
-                "Validation failed.",
-                errors
-        );
+        ApiResponse<Map<String, String>> body =
+                ApiResponse.success(
+                        "Validation failed.",
+                        errors
+                );
 
-        return ResponseEntity
-                .badRequest()
-                .body(body);
+        // Replace success response with an error response structure
+        ApiResponse<Map<String, String>> errorBody =
+                ApiResponse.<Map<String, String>>builder()
+                        .success(false)
+                        .message("Validation failed.")
+                        .data(errors)
+                        .timestamp(java.time.LocalDateTime.now())
+                        .build();
+
+        return ResponseEntity.badRequest().body(errorBody);
     }
 
     // 5. Constraint validation errors
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ApiErrorResponse> handleConstraintViolation(
+    public ResponseEntity<ApiResponse<Void>> handleConstraintViolation(
             ConstraintViolationException exception) {
 
-        Map<String, String> errors = new LinkedHashMap<>();
-
-        exception.getConstraintViolations().forEach(violation ->
-                errors.put(
-                        violation.getPropertyPath().toString(),
-                        violation.getMessage()
-                )
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
         );
-
-        return ResponseEntity
-                .badRequest()
-                .body(ApiErrorResponse.validation(
-                        "Validation failed.",
-                        errors
-                ));
     }
 
     // 6. Invalid JSON request
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiErrorResponse> handleInvalidJson(
+    public ResponseEntity<ApiResponse<Void>> handleInvalidJson(
             HttpMessageNotReadableException exception) {
 
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
-                "Invalid request body. Please check your JSON format and field values."
+                "Invalid request body. Please check your JSON."
         );
     }
 
+
     // 7. Missing request parameter
     @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ResponseEntity<ApiErrorResponse> handleMissingParameter(
+    public ResponseEntity<ApiResponse<Void>> handleMissingParameter(
             MissingServletRequestParameterException exception) {
 
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
-                "Required parameter is missing: " + exception.getParameterName()
+                "Required parameter is missing: "
+                        + exception.getParameterName()
         );
     }
 
-    // 8. Invalid parameter type
+
+    // Incorrect parameter type
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(
             MethodArgumentTypeMismatchException exception) {
 
         return buildResponse(
@@ -141,9 +141,10 @@ public class GlobalExceptionHandler {
         );
     }
 
-    // 9. Unsupported HTTP method
+
+    // Unsupported HTTP method
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ApiErrorResponse> handleMethodNotSupported(
+    public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(
             HttpRequestMethodNotSupportedException exception) {
 
         return buildResponse(
@@ -152,9 +153,9 @@ public class GlobalExceptionHandler {
         );
     }
 
-    // 10. Database constraint conflicts
+    // Database constraint violation
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ApiErrorResponse> handleDataIntegrity(
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(
             DataIntegrityViolationException exception) {
 
         log.warn("Database constraint violation", exception);
@@ -165,9 +166,9 @@ public class GlobalExceptionHandler {
         );
     }
 
-    // 11. Missing resource / endpoint
+    // Endpoint not found
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<ApiErrorResponse> handleNoResourceFound(
+    public ResponseEntity<ApiResponse<Void>> handleNoResourceFound(
             NoResourceFoundException exception) {
 
         return buildResponse(
@@ -176,9 +177,9 @@ public class GlobalExceptionHandler {
         );
     }
 
-    // 12. Unexpected errors
+    // Unexpected exceptions
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiErrorResponse> handleUnexpectedException(
+    public ResponseEntity<ApiResponse<Void>> handleUnexpectedException(
             Exception exception) {
 
         log.error("Unexpected application error", exception);
@@ -190,12 +191,12 @@ public class GlobalExceptionHandler {
     }
 
     // Common response builder
-    private ResponseEntity<ApiErrorResponse> buildResponse(
+    private ResponseEntity<ApiResponse<Void>> buildResponse(
             HttpStatus status,
             String message) {
 
         return ResponseEntity
                 .status(status)
-                .body(ApiErrorResponse.of(message));
+                .body(ApiResponse.error(message));
     }
 }

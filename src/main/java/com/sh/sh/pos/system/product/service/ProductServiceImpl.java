@@ -1,6 +1,7 @@
 package com.sh.sh.pos.system.product.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -213,22 +214,21 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductDTO activateProduct(Long id) {
-        Product product = productRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Product not found for id:" + id));
+        Product product = findProduct(id);
 
-        securityUtil.checkAuthority(product);
+        securityUtil.checkAuthority(product.getStore());
 
         if(Boolean.TRUE.equals(product.getActive())){
-            throw new IllegalStateException(
+            throw new UserException(
                     "Product is already active"
             );
         }
 
         product.setActive(true);
+        product.setDeactivatedAt(null);
+        product.setDeactivatedBy(null);
 
-        Product savedProduct = productRepository.save(product);
-
-        return productMapper.toDTO(savedProduct);
+       return productMapper.toDTO(product);
     }
 
     @Override
@@ -247,10 +247,10 @@ public class ProductServiceImpl implements ProductService {
         }
 
         product.setActive(false);
+        product.setDeactivatedAt(LocalDateTime.now());
+        product.setDeactivatedBy(securityUtil.getCurrentUserId());
 
-        Product savedProduct = productRepository.save(product);
-
-        return productMapper.toDTO(savedProduct);
+        return productMapper.toDTO(product);
     }
 
     // ---------------------------------------------------------
@@ -282,6 +282,10 @@ public class ProductServiceImpl implements ProductService {
         }
 
         securityUtil.checkAuthority(store);
+
+        if(!Boolean.TRUE.equals(product.getActive())){
+            throw new UserException("Cannot update an inactive product. Activate the product first");
+        }
 
         Long storeId = store.getId();
 
