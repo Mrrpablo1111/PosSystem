@@ -22,8 +22,9 @@ import com.sh.sh.pos.system.product.service.ProductOptionValueService;
 
 import lombok.RequiredArgsConstructor;
 
+
 @RestController
-@RequestMapping("/api/product-option-values")
+@RequestMapping("/api/product-options/{optionId}/values")
 @RequiredArgsConstructor
 public class ProductOptionValueController {
 
@@ -31,9 +32,11 @@ public class ProductOptionValueController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<ProductOptionValueDTO>> create(
+            @PathVariable Long optionId,
             @Valid @RequestBody ProductOptionValueCreateRequest request) {
 
-        ProductOptionValueDTO result = valueService.create(request);
+        ProductOptionValueDTO result =
+                valueService.create(optionId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(
@@ -44,11 +47,12 @@ public class ProductOptionValueController {
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<ProductOptionValueDTO>> update(
+            @PathVariable Long optionId,
             @PathVariable Long id,
             @Valid @RequestBody ProductOptionValueUpdateRequest request) {
 
         ProductOptionValueDTO result =
-                valueService.update(id, request);
+                valueService.update(optionId, id, request);
 
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -60,9 +64,10 @@ public class ProductOptionValueController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> delete(
+            @PathVariable Long optionId,
             @PathVariable Long id) {
 
-        valueService.delete(id);
+        valueService.delete(optionId, id);
 
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -71,7 +76,7 @@ public class ProductOptionValueController {
         );
     }
 
-    @GetMapping("/option/{optionId}")
+    @GetMapping
     public ResponseEntity<ApiResponse<List<ProductOptionValueDTO>>> getByOption(
             @PathVariable Long optionId) {
 

@@ -17,6 +17,7 @@ public interface ProductOptionValueRepository
             Long optionId
     );
 
+
     boolean existsByOption_IdAndValueIgnoreCase(
             Long optionId,
             String value
@@ -26,5 +27,9 @@ public interface ProductOptionValueRepository
             Long optionId,
             String value,
             Long id
+    );
+
+    List<ProductOptionValue> findByOption_IdInOrderByOption_IdAscIdAsc(
+            List<Long> optionIds
     );
 }

@@ -1,39 +1,36 @@
 package com.sh.sh.pos.system.product.service;
 
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Objects;
-import java.util.function.Consumer;
-
+import com.sh.sh.pos.system.category.model.Category;
+import com.sh.sh.pos.system.category.repository.CategoryRepository;
 import com.sh.sh.pos.system.common.request.PageRequestDTO;
 import com.sh.sh.pos.system.common.response.PageResponse;
 import com.sh.sh.pos.system.common.util.PageableUtil;
-
+import com.sh.sh.pos.system.domain.UnitType;
+import com.sh.sh.pos.system.exception.ResourceNotFoundException;
+import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.product.dto.request.ProductUpdateRequestDTO;
+import com.sh.sh.pos.system.product.dto.response.ProductDTO;
+import com.sh.sh.pos.system.product.mapper.ProductMapper;
+import com.sh.sh.pos.system.product.model.Product;
+import com.sh.sh.pos.system.product.repository.ProductRepository;
 import com.sh.sh.pos.system.security.util.SecurityUtil;
+import com.sh.sh.pos.system.store.model.Store;
+import com.sh.sh.pos.system.store.repository.StoreRepository;
+import com.sh.sh.pos.system.supplier.model.Supplier;
+import com.sh.sh.pos.system.supplier.repository.SupplierRepository;
+import com.sh.sh.pos.system.user.model.User;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.sh.sh.pos.system.domain.UnitType;
-import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.product.mapper.ProductMapper;
-import com.sh.sh.pos.system.category.model.Category;
-import com.sh.sh.pos.system.product.model.Product;
-import com.sh.sh.pos.system.store.model.Store;
-import com.sh.sh.pos.system.supplier.model.Supplier;
-import com.sh.sh.pos.system.user.model.User;
-import com.sh.sh.pos.system.product.dto.response.ProductDTO;
-import com.sh.sh.pos.system.category.repository.CategoryRepository;
-import com.sh.sh.pos.system.product.repository.ProductRepository;
-import com.sh.sh.pos.system.store.repository.StoreRepository;
-import com.sh.sh.pos.system.supplier.repository.SupplierRepository;
-
-import lombok.RequiredArgsConstructor;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 @Service
 @RequiredArgsConstructor
@@ -46,6 +43,7 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryRepository categoryRepository;
     private final ProductMapper productMapper;
     private final SecurityUtil securityUtil;
+
 
     // ---------------------------------------------------------
     // CREATE
@@ -188,27 +186,40 @@ public class ProductServiceImpl implements ProductService {
                 .toList();
     }
 
+
+
     // ---------------------------------------------------------
     // SEARCH
     // ---------------------------------------------------------
 
-    @Override
     @Transactional(readOnly = true)
-    public List<ProductDTO> searchBykeyword(Long storeId, String keyword) {
+    @Override
+    public Page<ProductDTO> searchProducts(Long storeId, String keyword, Pageable pageable) {
 
         Store store = getAuthorizedStore(storeId);
 
         if (keyword == null || keyword.isBlank()) {
-            return List.of();
+            throw new UserException("Search keyword is required");
+        }
+        String normalizedKeyword = keyword.trim();
+
+        if (normalizedKeyword.length() > 100) {
+            throw new UserException(
+                    "Search keyword cannot exceed 100 characters"
+            );
+        }
+
+        // Validate pagination
+        if (pageable == null) {
+            throw new UserException("Pagination information is required");
         }
 
         return productRepository.searchByKeyword(
                         store.getId(),
-                        keyword.trim()
-                )
-                .stream()
-                .map(productMapper::toDTO)
-                .toList();
+                        keyword.trim(),
+                        pageable
+                ).map(productMapper::toDTO);
+
     }
 
     @Override

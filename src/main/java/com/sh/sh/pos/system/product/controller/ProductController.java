@@ -3,6 +3,10 @@ package com.sh.sh.pos.system.product.controller;
 import java.util.List;
 
 import com.sh.sh.pos.system.product.dto.request.ProductUpdateRequestDTO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -81,14 +85,19 @@ public class ProductController {
 	// SEARCH PRODUCTS
 	// ---------------------------------------------------------
 
-	@GetMapping("/store/{storeId}/search")
+	@GetMapping("/search")
 	@PreAuthorize("isAuthenticated()")
-	public ResponseEntity<List<ProductDTO>> searchProducts(
-			@PathVariable Long storeId,
-			@RequestParam(name = "query") String keyword) {
-
+	public ResponseEntity<Page<ProductDTO>> searchProducts(
+			@RequestParam Long storeId,
+			@RequestParam String keyword,
+			@PageableDefault(
+					size = 20,
+					sort = "name",
+					direction = Sort.Direction.ASC
+			) Pageable pageable
+	) {
 		return ResponseEntity.ok(
-				productService.searchBykeyword(storeId, keyword)
+				productService.searchProducts(storeId, keyword, pageable)
 		);
 	}
 

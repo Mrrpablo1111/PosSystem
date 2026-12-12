@@ -27,6 +27,7 @@ public class ProductVariantValueServiceImpl implements ProductVariantValueServic
     private final ProductVariantValueRepository variantValueRepository;
     private final ProductVariantValueMapper variantValueMapper;
     private final SecurityUtil securityUtil;
+    private final ProductStatusValidator productStatusValidator;
 
 
     @Override
@@ -67,6 +68,8 @@ public class ProductVariantValueServiceImpl implements ProductVariantValueServic
 
         // 5. Check authorization
         securityUtil.checkAuthority(variant.getProduct());
+
+        productStatusValidator.requireActive(variant.getProduct());
 
         // 6. Retrieve existing relationships
         List<ProductVariantValue> existingValues =
