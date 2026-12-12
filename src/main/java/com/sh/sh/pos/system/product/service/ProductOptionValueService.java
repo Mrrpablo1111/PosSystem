@@ -7,14 +7,15 @@ import com.sh.sh.pos.system.product.dto.request.ProductOptionValueUpdateRequest;
 import com.sh.sh.pos.system.product.dto.response.ProductOptionValueDTO;
 
 public interface ProductOptionValueService {
-    ProductOptionValueDTO create(ProductOptionValueCreateRequest request);
+    ProductOptionValueDTO create(Long optionId, ProductOptionValueCreateRequest request);
 
     ProductOptionValueDTO update(
+            Long optionId,
             Long id,
             ProductOptionValueUpdateRequest request
     );
 
-    void delete(Long id);
+    void delete(Long optionId, Long id);
 
     List<ProductOptionValueDTO> findByOption(Long optionId);
 }

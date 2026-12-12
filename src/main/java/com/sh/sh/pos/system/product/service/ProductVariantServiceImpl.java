@@ -1,29 +1,24 @@
 package com.sh.sh.pos.system.product.service;
 
 import java.security.SecureRandom;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
+import java.util.stream.Collectors;
 
+import com.sh.sh.pos.system.product.dto.request.GenerateVariantsRequestDTO;
+import com.sh.sh.pos.system.product.dto.request.ProductVariantGenerationResultDTO;
 import com.sh.sh.pos.system.product.dto.request.ProductVariantUpdateRequestDTO;
 import com.sh.sh.pos.system.product.dto.request.ProductVariantsRequestDTO;
+import com.sh.sh.pos.system.product.model.*;
+import com.sh.sh.pos.system.product.repository.*;
+import com.sh.sh.pos.system.security.util.SecurityUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.product.mapper.ProductVariantMapper;
-import com.sh.sh.pos.system.product.model.Product;
-import com.sh.sh.pos.system.product.model.ProductOptionValue;
-import com.sh.sh.pos.system.product.model.ProductVariant;
-import com.sh.sh.pos.system.product.model.ProductVariantValue;
 import com.sh.sh.pos.system.product.dto.response.ProductVariantDTO;
 import com.sh.sh.pos.system.product.dto.response.ProductVariantValueDTO;
-import com.sh.sh.pos.system.product.repository.ProductOptionValueRepository;
-import com.sh.sh.pos.system.product.repository.ProductRepository;
-import com.sh.sh.pos.system.product.repository.ProductVariantRepository;
-import com.sh.sh.pos.system.product.repository.ProductVariantValueRepository;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.StringUtils;
@@ -39,7 +34,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
     private static final String ITEM_CODE_PREFIX = "IC-";
     private static final String ITEM_CODE_CHARACTERS =
             "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
+    private final ProductStatusValidator productStatusValidator;
     private static final int ITEM_CODE_LENGTH = 8;
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -48,6 +43,8 @@ public class ProductVariantServiceImpl implements ProductVariantService {
     private final ProductVariantRepository variantRepository;
     private final ProductOptionValueRepository optionValueRepository;
     private final ProductVariantMapper variantMapper;
+    private final ProductOptionRepository optionRepository;
+    private final SecurityUtil securityUtil;
 
     // CREATE VARIANT
     @Override
@@ -58,15 +55,19 @@ public class ProductVariantServiceImpl implements ProductVariantService {
 
         Product product = findProductOrThrow(productId);
 
-        // TODO: Verify that the authenticated user is allowed
-        // to manage this product's store before continuing.
+        securityUtil.checkAuthority(product);
 
+        //Product must be active
+        productStatusValidator.requireActive(product);
+
+        //NormalizeValue
         String sku = normalizeRequired(request.getSku());
         String barcode = normalizeOptional(request.getBarcode());
 
         validateSkuUnique(product, sku);
         validateBarcodeUnique(product, barcode);
 
+        //Create variant
         ProductVariant variant = variantMapper.toEntity(request, product);
 
         variant.setSku(sku);
@@ -74,13 +75,13 @@ public class ProductVariantServiceImpl implements ProductVariantService {
         variant.setItemCode(generateItemCode());
 
         // Resolve and validate option values.
-        variant.setValues(
-                buildVariantValues(
-                        request.getOptionValueIds(),
-                        variant,
-                        product
-                )
+        List<ProductVariantValue> values = buildVariantValues(
+                request.getOptionValueIds(),
+                variant,
+                product
         );
+
+        variant.setValues(values);
 
         ProductVariant saved = variantRepository.save(variant);
 
@@ -96,42 +97,52 @@ public class ProductVariantServiceImpl implements ProductVariantService {
 
         ProductVariant variant = findVariantOrThrow(id);
 
-        // TODO: Verify that the authenticated user is allowed
-        // to manage variant.getProduct().getStore().
-
         Product product = variant.getProduct();
 
+        securityUtil.checkAuthority(product);
+        productStatusValidator.requireActive(product);
+
+        // Validate and normalize SKU
+        String sku = null;
+
         if (request.getSku() != null) {
-            String sku = normalizeRequired(request.getSku());
+            sku = normalizeRequired(request.getSku());
 
             if (variantRepository.existsByStoreIdAndSkuAndIdNot(
                     product.getStore().getId(),
                     sku,
                     variant.getId())) {
+
                 throw new UserException(SKU_EXISTS);
             }
         }
 
+        // Validate and normalize barcode
+        String barcode = null;
+
         if (request.getBarcode() != null) {
-            String barcode = normalizeOptional(request.getBarcode());
+            barcode = normalizeOptional(request.getBarcode());
 
             if (barcode != null
                     && variantRepository.existsByStoreIdAndBarcodeAndIdNot(
                     product.getStore().getId(),
                     barcode,
                     variant.getId())) {
+
                 throw new UserException(BARCODE_EXISTS);
             }
-
-            // Allows the barcode to be cleared with an empty string.
-            variant.setBarcode(barcode);
         }
 
+        // Map other fields
         variantMapper.updateEntity(request, variant);
 
-        // Keep normalized SKU after mapping.
+        // Apply normalized values AFTER mapping
         if (request.getSku() != null) {
-            variant.setSku(normalizeRequired(request.getSku()));
+            variant.setSku(sku);
+        }
+
+        if (request.getBarcode() != null) {
+            variant.setBarcode(barcode);
         }
 
         ProductVariant updated = variantRepository.save(variant);
@@ -139,14 +150,125 @@ public class ProductVariantServiceImpl implements ProductVariantService {
         return variantMapper.toDTO(updated);
     }
 
+    @Override
+    @Transactional
+    public ProductVariantGenerationResultDTO generateVariants(Long productId, GenerateVariantsRequestDTO request) {
+        Product product = findProductOrThrow(productId);
+
+        securityUtil.checkAuthority(product);
+        productStatusValidator.requireActive(product);
+
+        List<Long> optionIds = request.getOptionIds();
+
+        // Reject duplicate option IDs
+        Set<Long> uniqueOptionIds = new HashSet<>(optionIds);
+
+        if (uniqueOptionIds.size() != optionIds.size()) {
+            throw new UserException("Duplicate option IDs are not allowed.");
+        }
+
+        // Load selected options
+        List<ProductOption> options =
+                optionRepository.findAllById(uniqueOptionIds);
+
+        if (options.size() != uniqueOptionIds.size()) {
+            throw new ResourceNotFoundException(
+                    "One or more product options were not found."
+            );
+        }
+
+        // Validate options belong to this product
+        for (ProductOption option : options) {
+            if (!product.getId().equals(option.getProduct().getId())) {
+                throw new UserException(
+                        "Selected option does not belong to this product."
+                );
+            }
+        }
+
+        // Preserve request order
+        Map<Long, ProductOption> optionMap = options.stream()
+                .collect(Collectors.toMap(
+                        ProductOption::getId,
+                        option -> option
+                ));
+
+        List<List<ProductOptionValue>> valueGroups = new ArrayList<>();
+
+        for (Long optionId : optionIds) {
+
+            ProductOption option = optionMap.get(optionId);
+
+            List<ProductOptionValue> values =
+                    optionValueRepository.findByOption_IdOrderByIdAsc(optionId);
+
+            if (values.isEmpty()) {
+                throw new UserException(
+                        "Option '" + option.getName()
+                                + "' does not have any values."
+                );
+            }
+
+            valueGroups.add(values);
+        }
+
+        // Generate all combinations
+        List<List<ProductOptionValue>> combinations =
+                new ArrayList<>();
+
+        generateCombinations(
+                valueGroups,
+                0,
+                new ArrayList<>(),
+                combinations
+        );
+
+        List<ProductVariant> variants = new ArrayList<>();
+
+        for (List<ProductOptionValue> combination : combinations) {
+
+            ProductVariant variant = new ProductVariant();
+
+            variant.setProduct(product);
+            variant.setItemCode(generateItemCode());
+            variant.setActive(true);
+
+            List<ProductVariantValue> variantValues = new ArrayList<>();
+
+            for (ProductOptionValue optionValue : combination) {
+
+                ProductVariantValue variantValue =
+                        new ProductVariantValue();
+
+                variantValue.setVariant(variant);
+                variantValue.setOptionValue(optionValue);
+
+                variantValues.add(variantValue);
+            }
+
+            variant.setValues(variantValues);
+
+            variants.add(variant);
+        }
+
+        List<ProductVariant> savedVariants =
+                variantRepository.saveAll(variants);
+
+        List<ProductVariantDTO> result =
+                variantMapper.toDTOList(savedVariants);
+
+        return ProductVariantGenerationResultDTO.builder()
+                .totalGenerated(result.size())
+                .variants(result)
+                .build();
+    }
+
     // GET ONE VARIANT
     @Override
     public ProductVariantDTO get(Long id) {
 
         ProductVariant variant = findVariantOrThrow(id);
-
-        // TODO: Verify that the authenticated user can access its store.
-
+        securityUtil.checkAuthority(variant.getProduct());
         return variantMapper.toDTO(variant);
     }
 
@@ -156,7 +278,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
 
         Product product = findProductOrThrow(productId);
 
-        // TODO: Verify that the authenticated user can access this product.
+        securityUtil.checkAuthority(product);
 
         List<ProductVariant> variants =
                 variantRepository.findByProductIdWithValues(product.getId());
@@ -171,9 +293,15 @@ public class ProductVariantServiceImpl implements ProductVariantService {
 
         ProductVariant variant = findVariantOrThrow(id);
 
-        // TODO: Verify that the authenticated user can manage its store.
+        Product product = variant.getProduct();
 
-        // Preserve historical sales and inventory references.
+        securityUtil.checkAuthority(product);
+        productStatusValidator.requireActive(product);
+
+        if (Boolean.FALSE.equals(variant.getActive())) {
+            throw new UserException("Product variant is already inactive.");
+        }
+
         variant.setActive(false);
 
         variantRepository.save(variant);
@@ -224,28 +352,48 @@ public class ProductVariantServiceImpl implements ProductVariantService {
             ProductVariant variant,
             Product product) {
 
-        List<ProductVariantValue> result = new ArrayList<>();
-
         if (optionValueIds == null || optionValueIds.isEmpty()) {
-            return result;
+            throw new UserException(
+                    "At least one option value is required."
+            );
         }
 
-        Set<Long> seenValueIds = new HashSet<>();
+        Set<Long> uniqueIds = new HashSet<>(optionValueIds);
+
+        if (uniqueIds.size() != optionValueIds.size()) {
+            throw new UserException(
+                    "Duplicate option value IDs are not allowed."
+            );
+        }
+
+        if (uniqueIds.contains(null)) {
+            throw new UserException(
+                    "Option value ID cannot be null."
+            );
+        }
+
+        List<ProductOptionValue> optionValues =
+                optionValueRepository.findAllById(uniqueIds);
+
+        if (optionValues.size() != uniqueIds.size()) {
+            throw new ResourceNotFoundException(
+                    "One or more option values were not found."
+            );
+        }
+
         Set<Long> seenOptionIds = new HashSet<>();
 
+        List<ProductVariantValue> result = new ArrayList<>();
+
+        // Preserve the order requested by the client
         for (Long optionValueId : optionValueIds) {
 
-            if (!seenValueIds.add(optionValueId)) {
-                throw new UserException(
-                        "Duplicate option value ID: " + optionValueId
-                );
-            }
-
-            ProductOptionValue optionValue =
-                    optionValueRepository.findById(optionValueId)
-                            .orElseThrow(() -> new ResourceNotFoundException(
-                                    "Option value not found: " + optionValueId
-                            ));
+            ProductOptionValue optionValue = optionValues.stream()
+                    .filter(value -> value.getId().equals(optionValueId))
+                    .findFirst()
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Option value not found: " + optionValueId
+                    ));
 
             if (optionValue.getOption() == null
                     || optionValue.getOption().getProduct() == null
@@ -311,5 +459,33 @@ public class ProductVariantServiceImpl implements ProductVariantService {
         }
 
         return value.trim();
+    }
+
+
+    //Helper
+    private void generateCombinations(
+            List<List<ProductOptionValue>> groups,
+            int index,
+            List<ProductOptionValue> current,
+            List<List<ProductOptionValue>> result) {
+
+        if (index == groups.size()) {
+            result.add(new ArrayList<>(current));
+            return;
+        }
+
+        for (ProductOptionValue value : groups.get(index)) {
+
+            current.add(value);
+
+            generateCombinations(
+                    groups,
+                    index + 1,
+                    current,
+                    result
+            );
+
+            current.remove(current.size() - 1);
+        }
     }
 }

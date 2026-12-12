@@ -2,6 +2,8 @@ package com.sh.sh.pos.system.product.controller;
 
 import java.util.List;
 
+import com.sh.sh.pos.system.product.dto.request.GenerateVariantsRequestDTO;
+import com.sh.sh.pos.system.product.dto.request.ProductVariantGenerationResultDTO;
 import com.sh.sh.pos.system.product.dto.request.ProductVariantUpdateRequestDTO;
 import com.sh.sh.pos.system.product.dto.request.ProductVariantsRequestDTO;
 import jakarta.validation.Valid;
@@ -27,60 +29,73 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ProductVariantController {
 
-  private final ProductVariantService variantService;
+    private final ProductVariantService variantService;
 
-  // Create variant under a product
-  @PostMapping("/products/{productId}/variants")
-  public ResponseEntity<ProductVariantDTO> create(
-          @PathVariable Long productId,
-          @Valid @RequestBody ProductVariantsRequestDTO request) {
+    // Create variant under a product
+    @PostMapping("/products/{productId}/variants")
+    public ResponseEntity<ProductVariantDTO> create(
+            @PathVariable Long productId,
+            @Valid @RequestBody ProductVariantsRequestDTO request) {
 
-    ProductVariantDTO response =
-            variantService.create(productId, request);
+        ProductVariantDTO response =
+                variantService.create(productId, request);
 
-    return ResponseEntity.status(HttpStatus.CREATED).body(response);
-  }
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
 
-  // Update variant
-  @PutMapping("/product-variants/{id}")
-  public ResponseEntity<ProductVariantDTO> update(
-          @PathVariable Long id,
-          @Valid @RequestBody ProductVariantUpdateRequestDTO request) {
+    // Update variant
+    @PutMapping("/product-variants/{id}")
+    public ResponseEntity<ProductVariantDTO> update(
+            @PathVariable Long id,
+            @Valid @RequestBody ProductVariantUpdateRequestDTO request) {
 
-    return ResponseEntity.ok(
-            variantService.update(id, request)
-    );
-  }
+        return ResponseEntity.ok(
+                variantService.update(id, request)
+        );
+    }
 
-  // Get one variant
-  @GetMapping("/product-variants/{id}")
-  public ResponseEntity<ProductVariantDTO> get(
-          @PathVariable Long id) {
+    @PostMapping("/products/{productId}/variants/generate")
+    public ResponseEntity<ProductVariantGenerationResultDTO> generateVariants(
+            @PathVariable Long productId,
+            @Valid @RequestBody GenerateVariantsRequestDTO request) {
 
-    return ResponseEntity.ok(
-            variantService.get(id)
-    );
-  }
+        ProductVariantGenerationResultDTO response =
+                variantService.generateVariants(productId, request);
 
-  // Get all variants belonging to a product
-  @GetMapping("/products/{productId}/variants")
-  public ResponseEntity<List<ProductVariantDTO>> getByProduct(
-          @PathVariable Long productId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
 
-    return ResponseEntity.ok(
-            variantService.getByProduct(productId)
-    );
-  }
+    // Get one variant
+    @GetMapping("/product-variants/{id}")
+    public ResponseEntity<ProductVariantDTO> get(
+            @PathVariable Long id) {
 
-  // Deactivate variant
-  @DeleteMapping("/product-variants/{id}")
-  public ResponseEntity<ApiResponse> delete(
-          @PathVariable Long id) {
+        return ResponseEntity.ok(
+                variantService.get(id)
+        );
+    }
 
-    variantService.delete(id);
+    // Get all variants belonging to a product
+    @GetMapping("/products/{productId}/variants")
+    public ResponseEntity<List<ProductVariantDTO>> getByProduct(
+            @PathVariable Long productId) {
 
-    return ResponseEntity.ok(
-            ApiResponse.success("Product deleted successfully")
-    );
-  }
+        return ResponseEntity.ok(
+                variantService.getByProduct(productId)
+        );
+    }
+
+    // Deactivate variant
+    @DeleteMapping("/product-variants/{id}")
+    public ResponseEntity<ApiResponse> delete(
+            @PathVariable Long id) {
+
+        variantService.delete(id);
+
+        return ResponseEntity.ok(
+                ApiResponse.success("Product deleted successfully")
+        );
+    }
+
+
 }

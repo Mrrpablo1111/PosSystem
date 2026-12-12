@@ -6,6 +6,7 @@ import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.product.dto.request.ProductOptionCreateRequest;
 import com.sh.sh.pos.system.product.dto.request.ProductOptionUpdateRequest;
 import com.sh.sh.pos.system.product.model.ProductOptionValue;
+import com.sh.sh.pos.system.product.repository.ProductVariantRepository;
 import com.sh.sh.pos.system.product.repository.ProductVariantValueRepository;
 import com.sh.sh.pos.system.security.util.SecurityUtil;
 import org.springframework.stereotype.Service;
@@ -30,7 +31,7 @@ public class ProductOptionServiceImpl implements ProductOptionService {
     private final ProductOptionRepository productOptionRepository;
     private final ProductRepository productRepository;
     private final ProductVariantValueRepository productVariantValueRepository;
-
+    private final ProductStatusValidator productStatusValidator;
     private final ProductOptionMapper productOptionMapper;
     private final SecurityUtil securityUtil;
 
@@ -44,6 +45,8 @@ public class ProductOptionServiceImpl implements ProductOptionService {
 
         // Verify that the current user can access this product's store.
         securityUtil.checkAuthority(product);
+
+        productStatusValidator.requireActive(product);
 
         String normalizedName = normalizeName(request.name());
 
@@ -81,7 +84,7 @@ public class ProductOptionServiceImpl implements ProductOptionService {
         ProductOption option = findOptionOrThrow(optionId);
 
         securityUtil.checkAuthority(option.getProduct());
-
+        productStatusValidator.requireActive(option.getProduct());
         String normalizedName = normalizeName(request.name());
 
         boolean duplicate = productOptionRepository
@@ -102,9 +105,7 @@ public class ProductOptionServiceImpl implements ProductOptionService {
                 option
         );
 
-        ProductOption updatedOption = productOptionRepository.save(option);
-
-        return productOptionMapper.toDTO(updatedOption);
+        return productOptionMapper.toDTO(option);
     }
 
     /**
@@ -118,7 +119,7 @@ public class ProductOptionServiceImpl implements ProductOptionService {
         ProductOption option = findOptionOrThrow(optionId);
 
         securityUtil.checkAuthority(option.getProduct());
-
+        productStatusValidator.requireActive(option.getProduct());
         for (ProductOptionValue value : option.getValues()) {
 
             boolean isUsedByVariant =

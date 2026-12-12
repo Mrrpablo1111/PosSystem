@@ -32,38 +32,28 @@ public class ProductOptionValueServiceImpl implements ProductOptionValueService 
 
     private final ProductOptionValueMapper productOptionValueMapper;
     private final SecurityUtil securityUtil;
+    private final ProductStatusValidator productStatusValidator;
 
     /**
      * Create a value under an existing product option.
      */
     @Override
     public ProductOptionValueDTO create(
+            Long optionId,
             ProductOptionValueCreateRequest request
     ) {
 
-        ProductOption option = findOptionOrThrow(request.optionId());
+        ProductOption option = findOptionOrThrow(optionId);
 
         securityUtil.checkAuthority(option.getProduct());
+        productStatusValidator.requireActive(option.getProduct());
 
         String normalizedValue = normalizeValue(request.value());
 
-        boolean duplicate =
-                productOptionValueRepository.existsByOption_IdAndValueIgnoreCase(
-                        option.getId(),
-                        normalizedValue
-                );
-
-        if (duplicate) {
-            throw new UserException(
-                    "This value already exists for the selected option"
-            );
-        }
+        validateDuplicateValue(optionId, normalizedValue);
 
         ProductOptionValue value = productOptionValueMapper.toEntity(
-                new ProductOptionValueCreateRequest(
-                        option.getId(),
-                        normalizedValue
-                ),
+                new ProductOptionValueCreateRequest(normalizedValue),
                 option
         );
 
@@ -74,30 +64,31 @@ public class ProductOptionValueServiceImpl implements ProductOptionValueService 
     }
 
     /**
-     * Update an existing option value.
-     *
-     * The value stays under its original option.
+     * Update an existing value under the specified option.
      */
     @Override
     public ProductOptionValueDTO update(
+            Long optionId,
             Long valueId,
             ProductOptionValueUpdateRequest request
     ) {
 
-        ProductOptionValue value = findValueOrThrow(valueId);
-
-        ProductOption option = value.getOption();
+        ProductOption option = findOptionOrThrow(optionId);
 
         securityUtil.checkAuthority(option.getProduct());
+        productStatusValidator.requireActive(option.getProduct());
+
+        ProductOptionValue value =
+                findValueUnderOptionOrThrow(option, valueId);
 
         String normalizedValue = normalizeValue(request.value());
 
         boolean duplicate =
                 productOptionValueRepository
                         .existsByOption_IdAndValueIgnoreCaseAndIdNot(
-                                option.getId(),
+                                optionId,
                                 normalizedValue,
-                                value.getId()
+                                valueId
                         );
 
         if (duplicate) {
@@ -118,20 +109,24 @@ public class ProductOptionValueServiceImpl implements ProductOptionValueService 
     }
 
     /**
-     * Delete an option value.
+     * Delete a value under the specified option.
      *
      * A value cannot be deleted while a product variant references it.
      */
     @Override
-    public void delete(Long valueId) {
+    public void delete(Long optionId, Long valueId) {
 
-        ProductOptionValue value = findValueOrThrow(valueId);
+        ProductOption option = findOptionOrThrow(optionId);
 
-        securityUtil.checkAuthority(value.getOption().getProduct());
+        securityUtil.checkAuthority(option.getProduct());
+        productStatusValidator.requireActive(option.getProduct());
+
+        ProductOptionValue value =
+                findValueUnderOptionOrThrow(option, valueId);
 
         boolean isUsedByVariant =
                 productVariantValueRepository.existsByOptionValue_Id(
-                        value.getId()
+                        valueId
                 );
 
         if (isUsedByVariant) {
@@ -145,6 +140,8 @@ public class ProductOptionValueServiceImpl implements ProductOptionValueService 
 
     /**
      * Get all values belonging to an option.
+     *
+     * Reading is allowed even when the parent product is inactive.
      */
     @Override
     @Transactional(readOnly = true)
@@ -186,6 +183,44 @@ public class ProductOptionValueServiceImpl implements ProductOptionValueService 
                                 "Product option value not found with ID: " + valueId
                         )
                 );
+    }
+
+    /**
+     * Ensure the value actually belongs to the option in the URL.
+     */
+    private ProductOptionValue findValueUnderOptionOrThrow(
+            ProductOption option,
+            Long valueId
+    ) {
+
+        ProductOptionValue value = findValueOrThrow(valueId);
+
+        if (!value.getOption().getId().equals(option.getId())) {
+            throw new ResourceNotFoundException(
+                    "Product option value not found under option ID: "
+                            + option.getId()
+            );
+        }
+
+        return value;
+    }
+
+    private void validateDuplicateValue(
+            Long optionId,
+            String normalizedValue
+    ) {
+
+        boolean duplicate =
+                productOptionValueRepository.existsByOption_IdAndValueIgnoreCase(
+                        optionId,
+                        normalizedValue
+                );
+
+        if (duplicate) {
+            throw new UserException(
+                    "This value already exists for the selected option"
+            );
+        }
     }
 
     private String normalizeValue(String value) {

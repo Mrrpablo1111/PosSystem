@@ -1,13 +1,14 @@
 package com.sh.sh.pos.system.product.controller;
 
+import com.sh.sh.pos.system.common.response.ApiResponse;
+import com.sh.sh.pos.system.product.dto.request.ProductVariantValueRequestDTO;
 import com.sh.sh.pos.system.product.dto.response.ProductVariantValueDTO;
 import com.sh.sh.pos.system.product.service.ProductVariantValueService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -17,6 +18,23 @@ import java.util.List;
 public class ProductVariantValueController {
 
     private final ProductVariantValueService variantValueService;
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<Void>> addValues(
+            @PathVariable Long variantId,
+            @Valid @RequestBody ProductVariantValueRequestDTO request) {
+
+        variantValueService.addValues(
+                variantId,
+                request.getOptionValueIds()
+        );
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(
+                        "Variant option values added successfully"
+                ));
+    }
+
 
     /**
      * Get selected option values for a product variant.
