@@ -1,4 +1,4 @@
-package com.sh.sh.pos.system.warehouse.dto;
+package com.sh.sh.pos.system.warehouse.dto.response;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

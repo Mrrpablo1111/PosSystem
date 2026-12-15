@@ -13,14 +13,26 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Check;
 
 @Entity
+@Check(
+        name = "chk_gri_receipt_quantities",
+        constraints = """
+        received_quantity >= 1
+        AND accepted_quantity >= 0
+        AND damaged_quantity >= 0
+        AND rejected_quantity >= 0
+        AND accepted_quantity + damaged_quantity + rejected_quantity
+            = received_quantity
+    """
+)
 @Table(
-    name = "goods_receipt_items",
-    indexes = {
-        @Index(name = "idx_gri_goods_receipt", columnList = "goods_receipt_id"),
-        @Index(name = "idx_gri_po_item", columnList = "purchase_order_item_id")
-    }
+        name = "goods_receipt_items",
+        indexes = {
+                @Index(name = "idx_gri_goods_receipt", columnList = "goods_receipt_id"),
+                @Index(name = "idx_gri_po_item", columnList = "purchase_order_item_id")
+        }
 )
 @Getter
 @Setter

@@ -1,11 +1,11 @@
-package com.sh.sh.pos.system.product.service;
+package com.sh.sh.pos.system.barcode.service;
 
 import java.util.List;
 
-import com.sh.sh.pos.system.product.dto.request.ProductBarcodeCreateRequest;
-import com.sh.sh.pos.system.product.dto.request.ProductBarcodeUpdateRequest;
-import com.sh.sh.pos.system.product.dto.response.BarcodeLookupDTO;
-import com.sh.sh.pos.system.product.dto.response.ProductBarcodeDTO;
+import com.sh.sh.pos.system.barcode.dto.request.ProductBarcodeCreateRequest;
+import com.sh.sh.pos.system.barcode.dto.request.ProductBarcodeUpdateRequest;
+import com.sh.sh.pos.system.barcode.dto.response.BarcodeLookupDTO;
+import com.sh.sh.pos.system.barcode.dto.response.ProductBarcodeDTO;
 
 public interface ProductBarcodeService {
 
@@ -22,5 +22,5 @@ public interface ProductBarcodeService {
 
     List<ProductBarcodeDTO> getByVariant(Long variantId);
 
-    BarcodeLookupDTO lookup(String barcode);
+
 }

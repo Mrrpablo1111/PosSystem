@@ -1,9 +1,12 @@
-package com.sh.sh.pos.system.product.model;
+package com.sh.sh.pos.system.barcode.model;
 
 import java.time.LocalDateTime;
 
+import com.sh.sh.pos.system.domain.BarcodeFormat;
 import com.sh.sh.pos.system.domain.BarcodeSource;
 
+import com.sh.sh.pos.system.product.model.Product;
+import com.sh.sh.pos.system.product.model.ProductVariant;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -27,14 +30,14 @@ import lombok.Setter;
         name = "product_barcodes",
         uniqueConstraints = {
                 @UniqueConstraint(
-                        name = "uk_product_barcode",
-                        columnNames = "barcode"
+                        name = "uk_product_barcodes_store_barcode",
+                        columnNames = {"store_id","barcode"}
                 )
         },
         indexes = {
-                @Index(name = "idx_barcode_product", columnList = "product_id"),
-                @Index(name = "idx_barcode_variant", columnList = "product_variant_id"),
-                @Index(name = "idx_barcode_active", columnList = "active")
+                @Index(name = "idx_product_barcode_product", columnList = "product_id"),
+                @Index(name = "idx_product_barcode_variant", columnList = "product_variant_id"),
+                @Index(name = "idx_product_barcode_active", columnList = "store_id, active")
         }
 )
 public class ProductBarcode {
@@ -42,6 +45,9 @@ public class ProductBarcode {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "product_id", nullable = false)
@@ -52,8 +58,13 @@ public class ProductBarcode {
     @JoinColumn(name = "product_variant_id")
     private ProductVariant variant;
 
-    @Column(nullable = false, unique = true, length = 64)
+    @Column(nullable = false, length = 64)
     private String barcode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private BarcodeFormat format = BarcodeFormat.CODE_128;
 
     /** Origin/standard of this barcode. */
     @Enumerated(EnumType.STRING)

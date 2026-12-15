@@ -54,20 +54,37 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional
     public InventoryDTO createInventory(InventoryCreateRequest request) {
+
         Objects.requireNonNull(request, "Inventory request is required");
 
         validateNonNegative(request.getReorderLevel(), "Reorder level");
-        validateNonNegative(request.getLowStockAlert(), "Low stock alert");
+
         Branch branch = branchRepository.findById(request.getBranchId())
-                .orElseThrow(() -> new InventoryNotFoundException("Branch not found: " + request.getBranchId()));
+                .orElseThrow(() -> new InventoryNotFoundException(
+                        "Branch not found: " + request.getBranchId()));
+
         Product product = productRepository.findById(request.getProductId())
-                .orElseThrow(() -> new InventoryNotFoundException("Product not found: " + request.getProductId()));
+                .orElseThrow(() -> new InventoryNotFoundException(
+                        "Product not found: " + request.getProductId()));
+
         Warehouse warehouse = warehouseRepository.findById(request.getWarehouseId())
-                .orElseThrow(() -> new InventoryNotFoundException("Warehouse not found: " + request.getWarehouseId()));
+                .orElseThrow(() -> new InventoryNotFoundException(
+                        "Warehouse not found: " + request.getWarehouseId()));
+
         ProductVariant variant = resolveVariant(request.getVariantId());
 
         validationService.validateWarehouseActive(warehouse);
         validationService.validateProductActive(product);
+
+        if (!warehouse.getBranch().getId().equals(branch.getId())) {
+            throw new IllegalArgumentException(
+                    "Warehouse does not belong to the specified branch");
+        }
+
+        if (!product.getStore().getId().equals(branch.getStore().getId())) {
+            throw new IllegalArgumentException(
+                    "Product does not belong to the branch's store");
+        }
 
         if (variant != null) {
             validationService.validateVariantBelongsToProduct(variant, product);
@@ -78,24 +95,26 @@ public class InventoryServiceImpl implements InventoryService {
                 variant == null ? null : variant.getId(),
                 warehouse.getId()
         );
+
         if (existing.isPresent()) {
             throw new IllegalStateException(
                     "Inventory already exists for this product, variant and warehouse");
         }
 
-
         Inventory inventory = inventoryMapper.toEntity(
                 request, branch, product, warehouse, variant);
 
-        // Inventory always starts with zero physical stock.
         inventory.setQuantity(0);
         inventory.setReservedQuantity(0);
 
-        //Entity columns are non-null.
         inventory.setReorderLevel(
                 request.getReorderLevel() == null ? 0 : request.getReorderLevel()
         );
 
+        // Low-stock notification setting
+        inventory.setLowStockAlert(
+                request.getLowStockAlert() == null || request.getLowStockAlert()
+        );
 
         Inventory saved = inventoryRepository.save(inventory);
 
@@ -104,28 +123,31 @@ public class InventoryServiceImpl implements InventoryService {
 
     @Override
     @Transactional
-    public InventoryDTO updateInventory(Long inventoryId, InventoryUpdateRequest request) {
+    public InventoryDTO updateInventory(
+            Long inventoryId,
+            InventoryUpdateRequest request) {
 
         Objects.requireNonNull(request, "Inventory update request is required");
 
         Inventory inventory = findByIdForUpdate(inventoryId);
+
         int previousAvailable = getAvailable(inventory);
         int previousReorderLevel = inventory.getReorderLevel();
 
-
+        // Update reorder threshold
         if (request.getReorderLevel() != null) {
             validateNonNegative(request.getReorderLevel(), "Reorder level");
             inventory.setReorderLevel(request.getReorderLevel());
         }
 
+        // Enable or disable low-stock notifications
         if (request.getLowStockAlert() != null) {
-            validateNonNegative(request.getLowStockAlert(), "Low stock alert");
             inventory.setLowStockAlert(request.getLowStockAlert());
         }
 
         Inventory saved = inventoryRepository.save(inventory);
 
-        // A settings change can also move an item into low-stock status.
+        // Publish events if stock status changes due to settings update.
         publishEvents(
                 saved,
                 previousAvailable,
@@ -133,6 +155,7 @@ public class InventoryServiceImpl implements InventoryService {
                 getAvailable(saved),
                 saved.getReorderLevel()
         );
+
         return inventoryMapper.toDTO(saved);
     }
 
@@ -162,6 +185,7 @@ public class InventoryServiceImpl implements InventoryService {
                 inventoryRepository.findByWarehouseId(warehouseId)
         );
     }
+
     @Override
     public List<InventoryDTO> getLowStockByBranch(Long branchId) {
         return inventoryMapper.toDTOList(
@@ -194,6 +218,48 @@ public class InventoryServiceImpl implements InventoryService {
             Long warehouseId,
             Long branchId) {
 
+        Objects.requireNonNull(productId, "Product ID is required");
+        Objects.requireNonNull(warehouseId, "Warehouse ID is required");
+        Objects.requireNonNull(branchId, "Branch ID is required");
+
+        // 1. Load all related entities.
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new InventoryNotFoundException(
+                        "Product not found: " + productId));
+
+        Branch branch = branchRepository.findById(branchId)
+                .orElseThrow(() -> new InventoryNotFoundException(
+                        "Branch not found: " + branchId));
+
+        Warehouse warehouse = warehouseRepository.findById(warehouseId)
+                .orElseThrow(() -> new InventoryNotFoundException(
+                        "Warehouse not found: " + warehouseId));
+
+        ProductVariant variant = resolveVariant(variantId);
+
+        // 2. Validate warehouse belongs to the requested branch.
+        if (!warehouse.getBranch().getId().equals(branch.getId())) {
+            throw new IllegalArgumentException(
+                    "Warehouse does not belong to the specified branch");
+        }
+
+        // 3. Validate product belongs to the same store as the branch.
+        if (!product.getStore().getId().equals(branch.getStore().getId())) {
+            throw new IllegalArgumentException(
+                    "Product does not belong to the branch's store");
+        }
+
+        // 4. Validate product and warehouse are active.
+        validationService.validateWarehouseActive(warehouse);
+        validationService.validateProductActive(product);
+
+        // 5. Validate variant belongs to product.
+        if (variant != null) {
+            validationService.validateVariantBelongsToProduct(
+                    variant, product);
+        }
+
+        // 6. Find existing inventory.
         Optional<Inventory> existing = findInventory(
                 productId,
                 variantId,
@@ -211,27 +277,7 @@ public class InventoryServiceImpl implements InventoryService {
             return inventory;
         }
 
-        Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new InventoryNotFoundException(
-                        "Product not found: " + productId));
-
-        ProductVariant variant = resolveVariant(variantId);
-
-        Warehouse warehouse = warehouseRepository.findById(warehouseId)
-                .orElseThrow(() -> new InventoryNotFoundException(
-                        "Warehouse not found: " + warehouseId));
-
-        Branch branch = branchRepository.findById(branchId)
-                .orElseThrow(() -> new InventoryNotFoundException(
-                        "Branch not found: " + branchId));
-
-        validationService.validateWarehouseActive(warehouse);
-        validationService.validateProductActive(product);
-
-        if (variant != null) {
-            validationService.validateVariantBelongsToProduct(variant, product);
-        }
-
+        // 7. Create inventory if it does not exist.
         Inventory inventory = Inventory.builder()
                 .branch(branch)
                 .product(product)

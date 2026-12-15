@@ -1,4 +1,4 @@
-package com.sh.sh.pos.system.product.dto.response;
+package com.sh.sh.pos.system.barcode.dto.response;
 
 
 
@@ -27,9 +27,8 @@ public class BarcodeLookupDTO {
 
     private String sku;
     private BigDecimal sellingPrice;
-    private BigDecimal costPrice;
     private String image;
 
     /** Total on-hand quantity across all warehouses for this item. */
-    private Integer currentStock;
+    private Long currentStock;
 }

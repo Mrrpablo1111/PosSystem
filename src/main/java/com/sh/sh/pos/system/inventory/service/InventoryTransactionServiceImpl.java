@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.sh.sh.pos.system.domain.MovementType;
 import com.sh.sh.pos.system.exception.inventoryexception.InventoryValidationException;
+import com.sh.sh.pos.system.security.util.SecurityUtil;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,21 +31,29 @@ public class InventoryTransactionServiceImpl implements InventoryTransactionServ
     private final InventoryTransactionRepository transactionRepository;
     private final InventoryTransactionMapper transactionMapper;
     private final InventoryValidationService inventoryValidationService;
+    private final SecurityUtil securityUtil;
 
     // ═══════════════════════════════════════════════════════════════════
     // Write — internal callers only (GoodsReceiptService, etc.)
     // ═══════════════════════════════════════════════════════════════════
     @Override
+    @Transactional
     public InventoryTransaction recordTransaction(Inventory inventory,
-                                                  int beforeQuantity,
-                                                  int afterQuantity,
+                                                  int quantityDelta,
                                                   MovementType type,
                                                   BigDecimal unitCost,
                                                   String referenceType,
                                                   Long referenceId,
+                                                  Long referenceLineId,
                                                   User performedBy,
                                                   String reason) {
         inventoryValidationService.validateInventoryExists(inventory);
+
+        if (quantityDelta == 0) {
+            throw new InventoryValidationException(
+                    "Transaction quantity cannot be zero"
+            );
+        }
 
         if (type == null) {
             throw new InventoryValidationException(
@@ -58,17 +67,29 @@ public class InventoryTransactionServiceImpl implements InventoryTransactionServ
             );
         }
 
-        if (beforeQuantity < 0 || afterQuantity < 0) {
+        if (referenceId == null || referenceId <= 0) {
             throw new InventoryValidationException(
-                    "Inventory quantities cannot be negative"
+                    "Reference ID must be greater than zero"
             );
         }
 
-        int difference = afterQuantity - beforeQuantity;
-
-        if (difference == 0) {
+        if (referenceLineId != null && referenceLineId <= 0) {
             throw new InventoryValidationException(
-                    "Transaction quantity cannot be zero"
+                    "Reference line ID must be greater than zero"
+            );
+        }
+
+        if (unitCost != null && unitCost.signum() < 0) {
+            throw new InventoryValidationException(
+                    "Unit cost cannot be negative"
+            );
+        }
+
+        if (inventory.getProduct() == null
+                || inventory.getBranch() == null
+                || inventory.getWarehouse() == null) {
+            throw new InventoryValidationException(
+                    "Inventory product, branch and warehouse are required"
             );
         }
 
@@ -78,11 +99,12 @@ public class InventoryTransactionServiceImpl implements InventoryTransactionServ
                         .productVariant(inventory.getProductVariant())
                         .branch(inventory.getBranch())
                         .warehouse(inventory.getWarehouse())
-                        .quantity(difference)
+                        .quantity(quantityDelta)
                         .unitCost(unitCost)
                         .type(type)
                         .referenceType(referenceType)
                         .referenceId(referenceId)
+                        .referenceLineId(referenceLineId)
                         .performedBy(performedBy)
                         .note(reason)
                         .build();
@@ -109,13 +131,17 @@ public class InventoryTransactionServiceImpl implements InventoryTransactionServ
     @Override
     @Transactional(readOnly = true)
     public InventoryTransactionDTO getById(Long id) {
-        if (id == null) {
-            throw new InventoryValidationException(
-                    "Transaction ID is required"
-            );
-        }
-        InventoryTransaction transaction = transactionRepository.findById(id).orElseThrow(
-                () -> new InventoryNotFoundException("Inventory transaction not found:" + id));
+
+        validateId(id, "Transaction ID");
+        InventoryTransaction transaction =
+                transactionRepository.findById(id)
+                        .orElseThrow(() ->
+                                new InventoryNotFoundException(
+                                        "Inventory transaction not found: " + id
+                                )
+                        );
+        securityUtil.checkAuthority(transaction);
+
         return transactionMapper.toDTO(transaction);
     }
 

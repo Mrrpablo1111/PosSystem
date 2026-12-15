@@ -18,6 +18,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Check;
 
 /**
  * Immutable stock-movement ledger. One row per movement:
@@ -29,40 +30,58 @@ import lombok.Setter;
  */
 @Entity
 @Table(
-    name = "inventory_transactions",
-    indexes = {
-            @Index(name = "idx_invtxn_product", columnList = "product_id"),
-            @Index(name = "idx_invtxn_warehouse", columnList = "warehouse_id"),
-            @Index(name = "idx_invtxn_branch", columnList = "branch_id"),
-            @Index(
-                    name = "idx_invtxn_reference",
-                    columnList = "reference_type, reference_id"
-            ),
-            @Index(name = "idx_invtxn_created", columnList = "created_at")
-    }
+        name = "inventory_transactions",
+        indexes = {
+                @Index(
+                        name = "idx_invtxn_product",
+                        columnList = "product_id"
+                ),
+                @Index(
+                        name = "idx_invtxn_warehouse",
+                        columnList = "warehouse_id"
+                ),
+                @Index(
+                        name = "idx_invtxn_branch",
+                        columnList = "branch_id"
+                ),
+                @Index(
+                        name = "idx_invtxn_reference",
+                        columnList = "reference_type, reference_id"
+                ),
+                @Index(
+                        name = "idx_invtxn_reference_line",
+                        columnList = "reference_type, reference_line_id"
+                ),
+                @Index(
+                        name = "idx_invtxn_created",
+                        columnList = "created_at"
+                )
+        }
+)
+@Check(
+        name = "chk_invtxn_quantity_nonzero",
+        constraints = "quantity <> 0"
 )
 @Getter
-@NoArgsConstructor
-
+@NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
 public class InventoryTransaction {
 
-    // Reference-type constants — keep in sync with every module that writes here
     public static final String REF_GOODS_RECEIPT = "GOODS_RECEIPT";
-    public static final String REF_SALE          = "SALE";
-    public static final String REF_SALE_RETURN   = "SALE_RETURN";
-    public static final String REF_ADJUSTMENT    = "ADJUSTMENT";
-    public static final String REF_TRANSFER      = "TRANSFER";
+    public static final String REF_SALE = "SALE";
+    public static final String REF_SALE_RETURN = "SALE_RETURN";
+    public static final String REF_ADJUSTMENT = "ADJUSTMENT";
+    public static final String REF_TRANSFER = "TRANSFER";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "product_id", nullable = false)
+    @JoinColumn(name = "product_id", nullable = false, updatable = false)
     private Product product;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "product_variant_id")
+    @JoinColumn(name = "product_variant_id", updatable = false)
     private ProductVariant productVariant;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -73,25 +92,64 @@ public class InventoryTransaction {
     @JoinColumn(name = "warehouse_id", nullable = false, updatable = false)
     private Warehouse warehouse;
 
-    /** Positive = stock in, negative = stock out */
+    /**
+     * Positive = stock in.
+     * Negative = stock out.
+     */
     @Column(nullable = false, updatable = false)
     private Integer quantity;
 
-    /** Cost per unit at movement time — enables stock valuation reports */
-    @Column(name = "unit_cost", precision = 19, scale = 4, updatable = false)
+    /**
+     * Cost per unit at the time of movement.
+     */
+    @Column(
+            name = "unit_cost",
+            precision = 19,
+            scale = 4,
+            updatable = false
+    )
     private BigDecimal unitCost;
 
-    /** Source document type, e.g. GOODS_RECEIPT / SALE / ADJUSTMENT */
-    @Column(name = "reference_type", nullable = false, length = 30, updatable = false)
+    /**
+     * Source document type.
+     * Example: GOODS_RECEIPT, SALE, ADJUSTMENT.
+     */
+    @Column(
+            name = "reference_type",
+            nullable = false,
+            length = 30,
+            updatable = false
+    )
     private String referenceType;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30, updatable = false)
-    private MovementType type;
-
-    /** Id of the source document (GRN id, order id, …) */
-    @Column(name = "reference_id", updatable = false)
+    /**
+     * Source document ID.
+     * Example: GoodsReceipt ID or Sale ID.
+     */
+    @Column(
+            name = "reference_id",
+            nullable = false,
+            updatable = false
+    )
     private Long referenceId;
+
+    /**
+     * Source document line ID.
+     * Example: GoodsReceiptItem ID or SaleItem ID.
+     */
+    @Column(
+            name = "reference_line_id",
+            updatable = false
+    )
+    private Long referenceLineId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(
+            nullable = false,
+            length = 30,
+            updatable = false
+    )
+    private MovementType type;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "performed_by", updatable = false)
@@ -100,12 +158,85 @@ public class InventoryTransaction {
     @Column(length = 500, updatable = false)
     private String note;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(
+            name = "created_at",
+            nullable = false,
+            updatable = false
+    )
     private LocalDateTime createdAt;
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        validateMovement();
+
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+    }
+
+    private void validateMovement() {
+
+        if (product == null) {
+            throw new IllegalStateException(
+                    "Inventory transaction product is required"
+            );
+        }
+
+        if (branch == null) {
+            throw new IllegalStateException(
+                    "Inventory transaction branch is required"
+            );
+        }
+
+        if (warehouse == null) {
+            throw new IllegalStateException(
+                    "Inventory transaction warehouse is required"
+            );
+        }
+
+        if (quantity == null || quantity == 0) {
+            throw new IllegalStateException(
+                    "Inventory transaction quantity must not be zero"
+            );
+        }
+
+        if (referenceType == null || referenceType.isBlank()) {
+            throw new IllegalStateException(
+                    "Inventory transaction reference type is required"
+            );
+        }
+
+        if (referenceId == null) {
+            throw new IllegalStateException(
+                    "Inventory transaction reference ID is required"
+            );
+        }
+
+        if (type == null) {
+            throw new IllegalStateException(
+                    "Inventory transaction movement type is required"
+            );
+        }
+
+        if (unitCost != null && unitCost.signum() < 0) {
+            throw new IllegalStateException(
+                    "Inventory transaction unit cost cannot be negative"
+            );
+        }
+
+        if (productVariant != null
+                && !productVariant.getProduct().getId()
+                .equals(product.getId())) {
+            throw new IllegalStateException(
+                    "Product variant does not belong to the product"
+            );
+        }
+
+        if (!warehouse.getBranch().getId().equals(branch.getId())) {
+            throw new IllegalStateException(
+                    "Warehouse does not belong to the specified branch"
+            );
+        }
     }
 
     @Builder
@@ -116,21 +247,23 @@ public class InventoryTransaction {
             Warehouse warehouse,
             Integer quantity,
             BigDecimal unitCost,
-            MovementType type,
             String referenceType,
             Long referenceId,
+            Long referenceLineId,
+            MovementType type,
             User performedBy,
-            String note) {
-
+            String note
+    ) {
         this.product = product;
         this.productVariant = productVariant;
         this.branch = branch;
         this.warehouse = warehouse;
         this.quantity = quantity;
         this.unitCost = unitCost;
-        this.type = type;
         this.referenceType = referenceType;
         this.referenceId = referenceId;
+        this.referenceLineId = referenceLineId;
+        this.type = type;
         this.performedBy = performedBy;
         this.note = note;
     }

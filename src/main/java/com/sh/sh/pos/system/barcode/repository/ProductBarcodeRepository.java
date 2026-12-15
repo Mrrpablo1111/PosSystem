@@ -1,18 +1,21 @@
-package com.sh.sh.pos.system.product.repository;
+package com.sh.sh.pos.system.barcode.repository;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
-import com.sh.sh.pos.system.product.model.ProductBarcode;
+import com.sh.sh.pos.system.barcode.model.ProductBarcode;
 
 public interface ProductBarcodeRepository extends JpaRepository<ProductBarcode, Long> {
 
-    Optional<ProductBarcode> findByBarcodeAndActiveTrue(String barcode);
+    Optional<ProductBarcode> findByStoreIdAndBarcodeAndActiveTrue(Long storeId, String barcode);
 
-    boolean existsByBarcode(String barcode);
+    boolean existsByStoreIdAndBarcode(Long storeId, String barcode);
 
-    boolean existsByBarcodeAndIdNot(String barcode, Long id);
+    boolean existsByStoreIdAndBarcodeAndIdNot(Long storeId,
+                                              String barcode,
+                                              Long id);
+
 
     List<ProductBarcode> findByProductIdOrderByPrimaryDescCreatedAtAsc(
             Long productId
@@ -26,6 +29,5 @@ public interface ProductBarcodeRepository extends JpaRepository<ProductBarcode, 
     );
 
     // Product-level barcode siblings only.
-    List<ProductBarcode>
-    findByProduct_IdAndVariantIsNull(Long productId);
+    List<ProductBarcode> findByProduct_IdAndVariantIsNull(Long productId);
 }

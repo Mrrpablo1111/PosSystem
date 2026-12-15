@@ -10,6 +10,7 @@ import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.product.dto.request.ProductUpdateRequestDTO;
 import com.sh.sh.pos.system.product.dto.response.ProductDTO;
+import com.sh.sh.pos.system.product.dto.response.ProductSummaryDTO;
 import com.sh.sh.pos.system.product.mapper.ProductMapper;
 import com.sh.sh.pos.system.product.model.Product;
 import com.sh.sh.pos.system.product.repository.ProductRepository;
@@ -194,7 +195,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Transactional(readOnly = true)
     @Override
-    public Page<ProductDTO> searchProducts(Long storeId, String keyword, Pageable pageable) {
+    public Page<ProductSummaryDTO> searchProducts(Long storeId, String keyword, Pageable pageable) {
 
         Store store = getAuthorizedStore(storeId);
 
@@ -218,7 +219,7 @@ public class ProductServiceImpl implements ProductService {
                         store.getId(),
                         keyword.trim(),
                         pageable
-                ).map(productMapper::toDTO);
+                ).map(productMapper::toSummaryDTO);
 
     }
 

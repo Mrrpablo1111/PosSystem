@@ -1,4 +1,4 @@
-package com.sh.sh.pos.system.product.dto.response;
+package com.sh.sh.pos.system.barcode.dto.response;
 
 import lombok.Data;
 
@@ -12,6 +12,7 @@ public class ProductBarcodeDTO {
 
     private Long variantId;
     private String variantName;
+
 
     private String barcode;
     private String source;

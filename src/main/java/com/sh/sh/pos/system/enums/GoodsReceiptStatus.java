@@ -10,7 +10,14 @@ package com.sh.sh.pos.system.enums;
  */
 public enum GoodsReceiptStatus {
     DRAFT,
-    RECEIVING,
+    PENDING,
+    APPROVED,
+    SENT,
+    PARTIALLY_RECEIVED,
+    RECEIVED,
+    PARTIALLY_INVOICED,
     COMPLETED,
-    CANCELLED
+    CLOSED,
+    CANCELLED,
+    OVERDUE
 }

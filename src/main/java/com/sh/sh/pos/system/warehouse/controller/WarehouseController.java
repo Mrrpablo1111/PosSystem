@@ -1,12 +1,15 @@
 package com.sh.sh.pos.system.warehouse.controller;
 
 
+import com.sh.sh.pos.system.warehouse.dto.request.WarehouseCreateRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import com.sh.sh.pos.system.warehouse.dto.WarehouseDTO;
+import com.sh.sh.pos.system.warehouse.dto.response.WarehouseDTO;
 import com.sh.sh.pos.system.warehouse.service.WarehouseService;
 
 import java.util.List;
@@ -20,11 +23,11 @@ public class WarehouseController {
 
     @PostMapping
     public ResponseEntity<WarehouseDTO> create(
-            @RequestBody WarehouseDTO dto
-    ) {
-        return ResponseEntity.ok(
-                warehouseService.create(dto)
-        );
+            @Valid @RequestBody WarehouseCreateRequest request) {
+
+        WarehouseDTO created = warehouseService.create(request);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/{id}")

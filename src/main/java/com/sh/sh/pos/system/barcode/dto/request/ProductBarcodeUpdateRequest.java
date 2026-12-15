@@ -1,4 +1,4 @@
-package com.sh.sh.pos.system.product.dto.request;
+package com.sh.sh.pos.system.barcode.dto.request;
 
 import jakarta.validation.constraints.Size;
 import lombok.Getter;

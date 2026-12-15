@@ -1,5 +1,6 @@
-package com.sh.sh.pos.system.product.dto.request;
+package com.sh.sh.pos.system.barcode.dto.request;
 
+import com.sh.sh.pos.system.domain.BarcodeFormat;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -18,6 +19,7 @@ public class ProductBarcodeCreateRequest {
     @Size(max = 64, message = "Barcode cannot exceed 64 characters")
     private String barcode;
 
+    private BarcodeFormat format;
     private String source;
 
     @Size(max = 120)

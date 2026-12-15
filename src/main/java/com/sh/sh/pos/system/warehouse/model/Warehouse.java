@@ -10,20 +10,31 @@ import java.time.LocalDateTime;
 
 import com.sh.sh.pos.system.branch.model.Branch;
 
-@Entity
-@Table(name = "warehouses")
 @Getter
 @Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@Entity
+@Table(
+        name = "warehouses",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_warehouse_branch_code",
+                        columnNames = {"branch_id", "code"}
+                )
+        },
+        indexes = {
+                @Index(name = "idx_warehouse_branch", columnList = "branch_id")
+        }
+)
 public class Warehouse {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, length = 50)
     private String code;
 
     @Column(nullable = false)

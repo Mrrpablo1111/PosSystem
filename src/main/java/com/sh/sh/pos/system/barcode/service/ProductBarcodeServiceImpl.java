@@ -1,13 +1,16 @@
-package com.sh.sh.pos.system.product.service;
+package com.sh.sh.pos.system.barcode.service;
 
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
+import com.sh.sh.pos.system.domain.BarcodeFormat;
 import com.sh.sh.pos.system.domain.BarcodeSource;
-import com.sh.sh.pos.system.product.dto.request.ProductBarcodeCreateRequest;
-import com.sh.sh.pos.system.product.dto.request.ProductBarcodeUpdateRequest;
+import com.sh.sh.pos.system.barcode.dto.request.ProductBarcodeCreateRequest;
+import com.sh.sh.pos.system.barcode.dto.request.ProductBarcodeUpdateRequest;
+import com.sh.sh.pos.system.product.service.ProductStatusValidator;
 import com.sh.sh.pos.system.security.util.SecurityUtil;
 import com.sh.sh.pos.system.user.model.User;
 import org.springframework.security.access.AccessDeniedException;
@@ -16,14 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.product.mapper.ProductBarcodeMapper;
+import com.sh.sh.pos.system.barcode.mapper.ProductBarcodeMapper;
 import com.sh.sh.pos.system.product.model.Product;
-import com.sh.sh.pos.system.product.model.ProductBarcode;
+import com.sh.sh.pos.system.barcode.model.ProductBarcode;
 import com.sh.sh.pos.system.product.model.ProductVariant;
-import com.sh.sh.pos.system.product.dto.response.BarcodeLookupDTO;
-import com.sh.sh.pos.system.product.dto.response.ProductBarcodeDTO;
+import com.sh.sh.pos.system.barcode.dto.response.BarcodeLookupDTO;
+import com.sh.sh.pos.system.barcode.dto.response.ProductBarcodeDTO;
 import com.sh.sh.pos.system.inventory.repository.InventoryRepository;
-import com.sh.sh.pos.system.product.repository.ProductBarcodeRepository;
+import com.sh.sh.pos.system.barcode.repository.ProductBarcodeRepository;
 import com.sh.sh.pos.system.product.repository.ProductRepository;
 import com.sh.sh.pos.system.product.repository.ProductVariantRepository;
 
@@ -37,8 +40,7 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
     private final ProductBarcodeRepository barcodeRepository;
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
-    private final InventoryRepository inventoryRepository;
-
+    private final ProductStatusValidator productStatusValidator;
     private final ProductBarcodeMapper barcodeMapper;
     private final SecurityUtil securityUtil;
 
@@ -57,16 +59,14 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
 
         Product product = findProductOrThrow(request.getProductId());
 
-        securityUtil.checkAuthority(product);
+        validateProductForManagement(product);
 
         ProductVariant variant =
                 resolveVariant(request.getVariantId(), product);
 
-        validateBarcodeUnique(
-                barcode,
-                product.getStore().getId(),
-                null
-        );
+        Long storeId = getProductStoreId(product);
+
+        validateBarcodeUnique(barcode, storeId, null);
 
         ProductBarcode entity = barcodeMapper.toEntity(
                 request,
@@ -74,18 +74,39 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
                 variant
         );
 
+        if (entity == null) {
+            throw new UserException("Unable to create barcode");
+        }
+        entity.setStoreId(product.getStore().getId());
+        entity.setFormat(parseFormat(request.getFormat()));
+        entity.setProduct(product);
+        entity.setVariant(variant);
         entity.setBarcode(barcode);
         entity.setSource(parseSource(request.getSource()));
 
-        // Inactive barcodes cannot be primary.
-        if (Boolean.FALSE.equals(entity.getActive())) {
+        // Apply explicit defaults instead of relying on mapper behavior.
+        if (entity.getActive() == null) {
+            entity.setActive(true);
+        }
+
+        if (entity.getPrimary() == null) {
             entity.setPrimary(false);
         }
 
+        if (Boolean.TRUE.equals(entity.getPrimary())
+                && !Boolean.TRUE.equals(entity.getActive())) {
+            throw new UserException(
+                    "An inactive barcode cannot be primary"
+            );
+        }
+
+        // Only one primary barcode per product or variant.
         if (Boolean.TRUE.equals(entity.getPrimary())) {
-            clearPrimaryFlag(product.getId(),
+            clearPrimaryFlag(
+                    product.getId(),
                     variant != null ? variant.getId() : null,
-                    null);
+                    null
+            );
         }
 
         ProductBarcode saved = barcodeRepository.save(entity);
@@ -109,7 +130,31 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
 
         ProductBarcode entity = findBarcodeOrThrow(id);
 
-        securityUtil.checkAuthority(entity.getProduct());
+        Product product = entity.getProduct();
+        ProductVariant variant = entity.getVariant();
+
+        securityUtil.checkAuthority(product);
+
+        /*
+         * Safe operations are allowed even if the product or variant
+         * is inactive:
+         * - deactivate barcode
+         * - remove primary status
+         *
+         * Actual modifications and reactivation require active
+         * product and variant.
+         */
+        boolean modifyingBarcode =
+                request.getBarcode() != null
+                        || request.getSource() != null
+                        || request.getNote() != null
+                        || Boolean.TRUE.equals(request.getActive())
+                        || Boolean.TRUE.equals(request.getPrimary());
+
+        if (modifyingBarcode) {
+            productStatusValidator.requireActive(product);
+            validateSellableVariant(variant);
+        }
 
         // Update barcode only when supplied.
         if (request.getBarcode() != null) {
@@ -120,13 +165,14 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
 
                 validateBarcodeUnique(
                         newBarcode,
-                        entity.getProduct().getStore().getId(),
+                        getProductStoreId(product),
                         entity.getId()
                 );
 
                 entity.setBarcode(newBarcode);
             }
         }
+
         if (request.getSource() != null) {
             entity.setSource(parseSource(request.getSource()));
         }
@@ -135,7 +181,7 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
             entity.setNote(request.getNote().trim());
         }
 
-        // Deactivating a barcode also removes its primary status.
+        // Deactivation also removes primary status.
         if (Boolean.FALSE.equals(request.getActive())) {
             entity.setActive(false);
             entity.setPrimary(false);
@@ -143,10 +189,12 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
             entity.setActive(true);
         }
 
+        // Remove primary status when requested.
         if (Boolean.FALSE.equals(request.getPrimary())) {
             entity.setPrimary(false);
         }
 
+        // Set primary status when requested.
         if (Boolean.TRUE.equals(request.getPrimary())) {
 
             if (!Boolean.TRUE.equals(entity.getActive())) {
@@ -156,22 +204,20 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
             }
 
             clearPrimaryFlag(
-                    entity.getProduct().getId(),
-                    entity.getVariant() != null
-                            ? entity.getVariant().getId()
-                            : null,
+                    product.getId(),
+                    variant != null ? variant.getId() : null,
                     entity.getId()
             );
 
             entity.setPrimary(true);
         }
 
-        // Managed entity is updated by JPA dirty checking.
+        // JPA dirty checking persists the managed entity.
         return barcodeMapper.toDTO(entity);
     }
 
     // ---------------------------------------------------------
-    // DELETE (SOFT DEACTIVATION)
+    // DELETE - SOFT DEACTIVATION
     // ---------------------------------------------------------
 
     @Override
@@ -219,83 +265,8 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
     }
 
     // ---------------------------------------------------------
-    // POS BARCODE LOOKUP
+    // PRIMARY BARCODE MANAGEMENT
     // ---------------------------------------------------------
-
-    @Override
-    @Transactional(readOnly = true)
-    public BarcodeLookupDTO lookup(String rawBarcode) {
-
-        String barcode = normalizeBarcode(rawBarcode);
-
-        // Priority 1: Barcode registry.
-        var registered =
-                barcodeRepository.findByBarcodeAndActiveTrue(barcode);
-
-        if (registered.isPresent()) {
-
-            ProductBarcode pb = registered.get();
-
-            securityUtil.checkAuthority(pb.getProduct());
-
-            return buildLookup(
-                    barcode,
-                    "PRODUCT_BARCODE",
-                    pb.getSource() != null
-                            ? pb.getSource().name()
-                            : null,
-                    pb.getProduct(),
-                    pb.getVariant()
-            );
-        }
-
-
-
-        // Priority 2: Legacy variant barcode.
-        Long storeId = getCurrentStoreId();
-
-        Optional<ProductVariant> variantResult =
-                variantRepository.findByStoreIdAndBarcode(storeId, barcode);
-
-        if (variantResult.isPresent()) {
-
-            ProductVariant variant = variantResult.get();
-            Product product = variant.getProduct();
-
-            securityUtil.checkAuthority(product);
-
-            return buildLookup(
-                    barcode,
-                    "VARIANT",
-                    null,
-                    product,
-                    variant
-            );
-        }
-
-
-        // Priority 3: Legacy product barcode.
-        Product product = productRepository
-                .findByStoreIdAndBarcode(storeId, barcode)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "No product found for barcode: " + barcode
-                        )
-                );
-
-        securityUtil.checkAuthority(product);
-
-        return buildLookup(
-                barcode,
-                "PRODUCT",
-                null,
-                product,
-                null
-        );
-    }
-
-    // ---------------------------------------------------------
-    // HELPERS
 
     private void clearPrimaryFlag(
             Long productId,
@@ -313,10 +284,33 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
         );
 
         siblings.stream()
-                .filter(b -> excludeId == null
-                        || !b.getId().equals(excludeId))
+                .filter(b -> !Objects.equals(b.getId(), excludeId))
                 .filter(b -> Boolean.TRUE.equals(b.getPrimary()))
                 .forEach(b -> b.setPrimary(false));
+    }
+
+    // ---------------------------------------------------------
+    // VALIDATION
+    // ---------------------------------------------------------
+
+    private void validateProductForManagement(Product product) {
+
+        securityUtil.checkAuthority(product);
+
+        productStatusValidator.requireActive(product);
+    }
+
+    private void validateSellableVariant(ProductVariant variant) {
+
+        if (variant == null) {
+            return;
+        }
+
+        if (!Boolean.TRUE.equals(variant.getActive())) {
+            throw new UserException(
+                    "Cannot modify a barcode for an inactive variant"
+            );
+        }
     }
 
     private ProductVariant resolveVariant(
@@ -330,19 +324,64 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
 
         ProductVariant variant = findVariantOrThrow(variantId);
 
-        if (!variant.getProduct().getId().equals(product.getId())) {
+        if (!Objects.equals(
+                variant.getProduct().getId(),
+                product.getId()
+        )) {
             throw new UserException(
                     "Variant does not belong to this product"
             );
         }
 
+        validateSellableVariant(variant);
+
         return variant;
     }
+
+    private void validateBarcodeUnique(
+            String barcode,
+            Long storeId,
+            Long excludeId
+    ) {
+
+        boolean existsInRegistry = excludeId == null
+                ? barcodeRepository.existsByStoreIdAndBarcode(
+                storeId,
+                barcode
+        )
+                : barcodeRepository.existsByStoreIdAndBarcodeAndIdNot(
+                storeId,
+                barcode,
+                excludeId
+        );
+
+        boolean existsInVariant =
+                variantRepository.existsByStoreIdAndBarcode(
+                        storeId,
+                        barcode
+                );
+
+        boolean existsInProduct =
+                productRepository.existsByStoreIdAndBarcode(
+                        storeId,
+                        barcode
+                );
+
+        if (existsInRegistry || existsInVariant || existsInProduct) {
+            throw new UserException(
+                    "Barcode '" + barcode + "' is already in use"
+            );
+        }
+    }
+
+    // ---------------------------------------------------------
+    // CONVERSION / NORMALIZATION
+    // ---------------------------------------------------------
 
     private BarcodeSource parseSource(String raw) {
 
         if (raw == null || raw.isBlank()) {
-            return BarcodeSource.INTERNAL;
+            throw new UserException("Barcode source is required");
         }
 
         try {
@@ -373,6 +412,30 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
         return normalized;
     }
 
+    private BarcodeFormat parseFormat(BarcodeFormat format) {
+
+        if (format == null) {
+            return BarcodeFormat.CODE_128;
+        }
+
+        return format;
+    }
+    private Long getProductStoreId(Product product) {
+
+        if (product.getStore() == null
+                || product.getStore().getId() == null) {
+            throw new UserException(
+                    "Product is not assigned to a store"
+            );
+        }
+
+        return product.getStore().getId();
+    }
+
+    // ---------------------------------------------------------
+    // ENTITY LOOKUPS
+    // ---------------------------------------------------------
+
     private Product findProductOrThrow(Long id) {
 
         if (id == null) {
@@ -389,6 +452,10 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
 
     private ProductVariant findVariantOrThrow(Long id) {
 
+        if (id == null) {
+            throw new UserException("Variant ID is required");
+        }
+
         return variantRepository.findById(id)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
@@ -399,93 +466,15 @@ public class ProductBarcodeServiceImpl implements ProductBarcodeService {
 
     private ProductBarcode findBarcodeOrThrow(Long id) {
 
+        if (id == null) {
+            throw new UserException("Barcode ID is required");
+        }
+
         return barcodeRepository.findById(id)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
                                 "Product barcode not found with ID: " + id
                         )
                 );
-    }
-
-    private BarcodeLookupDTO buildLookup(
-            String barcode,
-            String resolvedFrom,
-            String barcodeSource,
-            Product product,
-            ProductVariant variant
-    ) {
-
-        return BarcodeLookupDTO.builder()
-                .barcode(barcode)
-                .resolvedFrom(resolvedFrom)
-                .barcodeSource(barcodeSource)
-                .productId(product.getId())
-                .productName(product.getName())
-                .variantId(variant != null ? variant.getId() : null)
-                .variantName(variant != null ? variant.getName() : null)
-                .sku(variant != null
-                        ? variant.getSku()
-                        : product.getSku())
-                .sellingPrice(
-                        variant != null && variant.getSellingPrice() != null
-                                ? variant.getSellingPrice()
-                                : product.getSellingPrice()
-                )
-                .costPrice(
-                        variant != null && variant.getCostPrice() != null
-                                ? variant.getCostPrice()
-                                : product.getCostPrice()
-                )
-                .image(product.getImage())
-                .currentStock(
-                        inventoryRepository.sumQuantityForItem(
-                                product.getId(),
-                                variant != null ? variant.getId() : null
-                        )
-                )
-                .build();
-    }
-
-    private void validateBarcodeUnique(
-            String barcode,
-            Long storeId,
-            Long excludeId
-    ) {
-
-        boolean existsInRegistry = excludeId == null
-                ? barcodeRepository.existsByBarcode(barcode)
-                : barcodeRepository.existsByBarcodeAndIdNot(
-                barcode,
-                excludeId
-        );
-
-        boolean existsInVariant =
-                variantRepository.existsByStoreIdAndBarcode(
-                        storeId,
-                        barcode
-                );
-
-        boolean existsInProduct =
-                productRepository.existsByStoreIdAndBarcode(
-                        storeId,
-                        barcode
-                );
-
-        if (existsInRegistry || existsInVariant || existsInProduct) {
-            throw new UserException(
-                    "Barcode '" + barcode + "' is already in use"
-            );
-        }
-    }
-    private Long getCurrentStoreId() {
-        User currentUser = securityUtil.getCurrentUser();
-
-        if (currentUser.getStore() == null) {
-            throw new AccessDeniedException(
-                    "You are not assigned to a store"
-            );
-        }
-
-        return currentUser.getStore().getId();
     }
 }
