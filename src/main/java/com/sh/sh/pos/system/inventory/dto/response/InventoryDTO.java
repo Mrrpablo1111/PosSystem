@@ -39,7 +39,7 @@ public class InventoryDTO {
     private Integer availableQuantity;
 
     private Integer reorderLevel;
-    private Integer lowStockAlert;
+    private Boolean lowStockAlert;
     private boolean lowStock;
 
     private Long version;

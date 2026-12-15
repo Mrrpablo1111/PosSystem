@@ -2,11 +2,12 @@ package com.sh.sh.pos.system.warehouse.service;
 
 import java.util.List;
 
-import com.sh.sh.pos.system.warehouse.dto.WarehouseDTO;
+import com.sh.sh.pos.system.warehouse.dto.request.WarehouseCreateRequest;
+import com.sh.sh.pos.system.warehouse.dto.response.WarehouseDTO;
 
 public interface WarehouseService {
 
-    WarehouseDTO create(WarehouseDTO dto);
+    WarehouseDTO create(WarehouseCreateRequest request);
 
     WarehouseDTO update(Long id, WarehouseDTO dto);
 

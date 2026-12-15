@@ -1,11 +1,7 @@
 package com.sh.sh.pos.system.validator;
 
 import java.time.LocalDate;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -20,193 +16,400 @@ import com.sh.sh.pos.system.purchase.model.PurchaseOrder;
 import com.sh.sh.pos.system.purchase.model.PurchaseOrderItem;
 import com.sh.sh.pos.system.goodreceipt.dto.GoodsReceiptItemCreateDTO;
 
-/**
- * All business validation for the Goods Receipt module, separated from the
- * service so ServiceImpl reads as pure workflow.
- *
- * Throws UserException (→ 400) on every violation, matching the project's
- * existing exception convention.
- */
 @Component
 public class GoodsReceiptValidator {
 
-    /**
-     * ADAPT: literals must match your PurchaseOrderStatus enum names.
-     * A PO can receive goods while approved, sent, or already partially received.
+    /*
+     * ADAPT these values to your actual PurchaseOrderStatus enum.
      */
-    private static final Set<String> RECEIVABLE_PO_STATUSES =
-        Set.of("APPROVED", "SENT", "PARTIALLY_RECEIVED");
+    private static final Set<String> RECEIVABLE_PO_STATUSES = Set.of(
+            "APPROVED",
+            "SENT",
+            "PARTIALLY_RECEIVED"
+    );
 
     private static final Set<GoodsReceiptStatus> EDITABLE_STATUSES =
-        Set.of(GoodsReceiptStatus.DRAFT);
-
-    private static final Set<GoodsReceiptStatus> COMPLETABLE_STATUSES =
-        Set.of(GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.RECEIVING);
+            Set.of(GoodsReceiptStatus.DRAFT);
 
     private static final Set<GoodsReceiptStatus> CANCELLABLE_STATUSES =
-        Set.of(GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.RECEIVING);
+            Set.of(
+                    GoodsReceiptStatus.DRAFT,
+                    GoodsReceiptStatus.RECEIVING
+            );
 
-    // ── Header-level ──────────────────────────────────────────────────────
+    // --------------------------------------------------
+    // Purchase Order validation
+    // --------------------------------------------------
 
     public void validatePurchaseOrderReceivable(PurchaseOrder po) {
-        String status = String.valueOf(po.getStatus());
+
+        if (po == null) {
+            throw new UserException("Purchase order is required.");
+        }
+
+        if (po.getStatus() == null) {
+            throw new UserException("Purchase order status is missing.");
+        }
+
+        String status = po.getStatus().name();
+
         if (!RECEIVABLE_PO_STATUSES.contains(status)) {
             throw new UserException(
-                "Purchase order " + po.getPoNumber() + " is " + status
-                + " and cannot receive goods. Only approved or sent orders can be received.");
+                    "Purchase order " + po.getPoNumber()
+                            + " is " + status
+                            + " and cannot receive goods."
+            );
         }
     }
 
-    public void validateSupplierMatches(PurchaseOrder po, Long supplierId) {
-        if (!Objects.equals(po.getSupplier().getId(), supplierId)) {
-            throw new UserException("Supplier does not match the purchase order's supplier.");
+    public void validateSupplierMatches(
+            PurchaseOrder po,
+            Long supplierId
+    ) {
+
+        if (po == null || po.getSupplier() == null) {
+            throw new UserException(
+                    "Purchase order supplier is required."
+            );
+        }
+
+        if (supplierId == null ||
+                !Objects.equals(po.getSupplier().getId(), supplierId)) {
+
+            throw new UserException(
+                    "Supplier does not match the purchase order's supplier."
+            );
         }
     }
 
-    // ── Item-level ────────────────────────────────────────────────────────
+    // --------------------------------------------------
+    // Receipt item validation
+    // --------------------------------------------------
 
-    /**
-     * Validates every receipt line against the PO:
-     *  - the PO item belongs to this PO
-     *  - no duplicate PO item lines in one receipt
-     *  - quantities non-negative, received ≤ remaining
-     *  - accepted + damaged + rejected == received
-     *  - batch number required when the product is batch-tracked / has expiry
-     *  - expiry date not in the past, manufacture date not after expiry
-     */
-    public void validateItems(PurchaseOrder po, List<GoodsReceiptItemCreateDTO> items) {
-        Map<Long, PurchaseOrderItem> poItems = po.getItems().stream()
-            .collect(Collectors.toMap(PurchaseOrderItem::getId, Function.identity()));
+    public void validateItems(
+            PurchaseOrder po,
+            List<GoodsReceiptItemCreateDTO> items
+    ) {
+
+        if (po == null) {
+            throw new UserException("Purchase order is required.");
+        }
+
+        if (items == null || items.isEmpty()) {
+            throw new UserException(
+                    "Goods receipt must contain at least one item."
+            );
+        }
+
+        if (po.getItems() == null || po.getItems().isEmpty()) {
+            throw new UserException(
+                    "Purchase order has no items."
+            );
+        }
+
+        Map<Long, PurchaseOrderItem> poItems = new HashMap<>();
+
+        for (PurchaseOrderItem poItem : po.getItems()) {
+
+            if (poItem.getId() == null) {
+                throw new UserException(
+                        "Purchase order contains an item without an ID."
+                );
+            }
+
+            if (poItems.put(poItem.getId(), poItem) != null) {
+                throw new UserException(
+                        "Purchase order contains duplicate item IDs."
+                );
+            }
+        }
 
         Set<Long> seen = new HashSet<>();
 
         for (GoodsReceiptItemCreateDTO dto : items) {
-            PurchaseOrderItem poItem = poItems.get(dto.getPurchaseOrderItemId());
+
+            if (dto == null) {
+                throw new UserException(
+                        "Goods receipt item cannot be null."
+                );
+            }
+
+            Long poItemId = dto.getPurchaseOrderItemId();
+
+            if (poItemId == null) {
+                throw new UserException(
+                        "Purchase order item ID is required."
+                );
+            }
+
+            PurchaseOrderItem poItem = poItems.get(poItemId);
+
             if (poItem == null) {
                 throw new UserException(
-                    "Item " + dto.getPurchaseOrderItemId()
-                    + " does not belong to purchase order " + po.getPoNumber() + ".");
+                        "Item " + poItemId
+                                + " does not belong to purchase order "
+                                + po.getPoNumber() + "."
+                );
             }
-            if (!seen.add(dto.getPurchaseOrderItemId())) {
+
+            if (!seen.add(poItemId)) {
                 throw new UserException(
-                    "Duplicate line for purchase order item " + dto.getPurchaseOrderItemId() + ".");
+                        "Duplicate line for purchase order item "
+                                + poItemId + "."
+                );
             }
+
             validateQuantities(poItem, dto);
             validateBatchTracking(dto);
         }
     }
 
-    private void validateQuantities(PurchaseOrderItem poItem, GoodsReceiptItemCreateDTO dto) {
+    // --------------------------------------------------
+    // Quantity validation
+    // --------------------------------------------------
+
+    private void validateQuantities(
+            PurchaseOrderItem poItem,
+            GoodsReceiptItemCreateDTO dto
+    ) {
+
         int received = nz(dto.getReceivedQuantity());
         int accepted = nz(dto.getAcceptedQuantity());
-        int damaged  = nz(dto.getDamagedQuantity());
+        int damaged = nz(dto.getDamagedQuantity());
         int rejected = nz(dto.getRejectedQuantity());
+
         String product = productLabel(poItem);
 
         if (received <= 0) {
-            throw new UserException("Received quantity for " + product + " must be greater than zero.");
+            throw new UserException(
+                    "Received quantity for " + product
+                            + " must be greater than zero."
+            );
         }
+
         if (accepted < 0 || damaged < 0 || rejected < 0) {
-            throw new UserException("Quantities for " + product + " cannot be negative.");
+            throw new UserException(
+                    "Quantities for " + product
+                            + " cannot be negative."
+            );
         }
 
+        /*
+         * Only ACCEPTED quantity fulfills the purchase order.
+         * Damaged and rejected quantities do not fulfill it.
+         */
         int remaining = nz(poItem.getRemainingQuantity());
-        if (received > remaining) {
+
+        if (accepted > remaining) {
             throw new UserException(
-                "Cannot receive " + received + " of " + product
-                + " — only " + remaining + " remaining on the purchase order.");
+                    "Cannot accept " + accepted + " of " + product
+                            + ". Only " + remaining
+                            + " remaining on the purchase order."
+            );
         }
 
-        if (accepted + damaged + rejected != received) {
+        long total = (long) accepted + damaged + rejected;
+
+        if (total != received) {
             throw new UserException(
-                "For " + product + ": accepted (" + accepted + ") + damaged (" + damaged
-                + ") + rejected (" + rejected + ") must equal received (" + received + ").");
+                    "For " + product
+                            + ": accepted (" + accepted + ") + damaged ("
+                            + damaged + ") + rejected (" + rejected
+                            + ") must equal received (" + received + ")."
+            );
         }
     }
 
-    private void validateBatchTracking(GoodsReceiptItemCreateDTO dto) {
-        boolean hasDates = dto.getExpiryDate() != null || dto.getManufactureDate() != null;
+    // --------------------------------------------------
+    // Batch and expiry validation
+    // --------------------------------------------------
 
-        // A line carrying expiry/manufacture info must be traceable to a batch
+    private void validateBatchTracking(
+            GoodsReceiptItemCreateDTO dto
+    ) {
+
+        boolean hasDates =
+                dto.getExpiryDate() != null ||
+                        dto.getManufactureDate() != null;
+
         if (hasDates && isBlank(dto.getBatchNumber())) {
             throw new UserException(
-                "Batch number is required when an expiry or manufacture date is provided.");
+                    "Batch number is required when an expiry "
+                            + "or manufacture date is provided."
+            );
         }
-        if (dto.getExpiryDate() != null && dto.getExpiryDate().isBefore(LocalDate.now())) {
+
+        if (dto.getExpiryDate() != null &&
+                dto.getExpiryDate().isBefore(LocalDate.now())) {
+
             throw new UserException(
-                "Cannot receive expired stock — expiry date " + dto.getExpiryDate() + " is in the past.");
+                    "Cannot receive expired stock. Expiry date: "
+                            + dto.getExpiryDate()
+            );
         }
-        if (dto.getExpiryDate() != null && dto.getManufactureDate() != null
-                && dto.getManufactureDate().isAfter(dto.getExpiryDate())) {
-            throw new UserException("Manufacture date cannot be after expiry date.");
+
+        if (dto.getManufactureDate() != null &&
+                dto.getManufactureDate().isAfter(LocalDate.now())) {
+
+            throw new UserException(
+                    "Manufacture date cannot be in the future."
+            );
+        }
+
+        if (dto.getExpiryDate() != null &&
+                dto.getManufactureDate() != null &&
+                dto.getManufactureDate().isAfter(dto.getExpiryDate())) {
+
+            throw new UserException(
+                    "Manufacture date cannot be after expiry date."
+            );
         }
     }
 
-    // ── Status transitions ────────────────────────────────────────────────
+    // --------------------------------------------------
+    // Goods Receipt status validation
+    // --------------------------------------------------
 
     public void validateEditable(GoodsReceipt grn) {
+
+        validateReceiptExists(grn);
+
         if (!EDITABLE_STATUSES.contains(grn.getStatus())) {
             throw new UserException(
-                "Goods receipt " + grn.getGrnNumber() + " is " + grn.getStatus()
-                + " and can no longer be modified. Only DRAFT receipts are editable.");
+                    "Goods receipt " + grn.getGrnNumber()
+                            + " is " + grn.getStatus()
+                            + " and can no longer be modified. "
+                            + "Only DRAFT receipts are editable."
+            );
         }
     }
 
     public void validateCanStartReceiving(GoodsReceipt grn) {
+
+        validateReceiptExists(grn);
+
         if (grn.getStatus() != GoodsReceiptStatus.DRAFT) {
             throw new UserException(
-                "Only DRAFT receipts can move to RECEIVING. "
-                + grn.getGrnNumber() + " is " + grn.getStatus() + ".");
+                    "Only DRAFT receipts can move to RECEIVING. "
+                            + grn.getGrnNumber()
+                            + " is " + grn.getStatus() + "."
+            );
         }
     }
 
     public void validateCanComplete(GoodsReceipt grn) {
-        if (!COMPLETABLE_STATUSES.contains(grn.getStatus())) {
+
+        validateReceiptExists(grn);
+
+        /*
+         * Only RECEIVING can be completed.
+         */
+        if (grn.getStatus() != GoodsReceiptStatus.RECEIVING) {
             throw new UserException(
-                "Goods receipt " + grn.getGrnNumber() + " is " + grn.getStatus()
-                + " and cannot be completed.");
+                    "Only RECEIVING receipts can be completed. "
+                            + grn.getGrnNumber()
+                            + " is " + grn.getStatus() + "."
+            );
         }
     }
 
     public void validateCanCancel(GoodsReceipt grn) {
+
+        validateReceiptExists(grn);
+
         if (!CANCELLABLE_STATUSES.contains(grn.getStatus())) {
             throw new UserException(
-                "Goods receipt " + grn.getGrnNumber() + " is " + grn.getStatus()
-                + " and cannot be cancelled. Completed receipts must be reversed with a return.");
+                    "Goods receipt " + grn.getGrnNumber()
+                            + " is " + grn.getStatus()
+                            + " and cannot be cancelled. "
+                            + "Completed receipts must be reversed with a return."
+            );
         }
     }
 
-    /**
-     * Re-checks remaining quantities at COMPLETE time.
-     * Two drafts created against the same PO lines could otherwise both complete
-     * and over-receive — the second must fail here.
-     */
+    // --------------------------------------------------
+    // Completion-time PO quantity validation
+    // --------------------------------------------------
+
     public void validateRemainingAtCompletion(GoodsReceipt grn) {
-        grn.getItems().forEach(item -> {
-            int remaining = nz(item.getPurchaseOrderItem().getRemainingQuantity());
-            if (nz(item.getReceivedQuantity()) > remaining) {
+
+        validateReceiptExists(grn);
+
+        if (grn.getItems() == null || grn.getItems().isEmpty()) {
+            throw new UserException(
+                    "Goods receipt must contain at least one item."
+            );
+        }
+
+        for (var item : grn.getItems()) {
+
+            PurchaseOrderItem poItem = item.getPurchaseOrderItem();
+
+            if (poItem == null) {
                 throw new UserException(
-                    "Cannot complete " + grn.getGrnNumber() + ": line for "
-                    + productLabel(item.getPurchaseOrderItem()) + " receives "
-                    + item.getReceivedQuantity() + " but only " + remaining
-                    + " remain on the purchase order (another receipt may have been completed first).");
+                        "Goods receipt item has no purchase order item."
+                );
             }
-        });
+
+            /*
+             * Accepted quantity, not physical received quantity,
+             * is what fulfills the PO.
+             */
+            int accepted = nz(item.getAcceptedQuantity());
+            int remaining = nz(poItem.getRemainingQuantity());
+
+            if (accepted > remaining) {
+                throw new UserException(
+                        "Cannot complete " + grn.getGrnNumber()
+                                + ": line for " + productLabel(poItem)
+                                + " accepts " + accepted
+                                + " but only " + remaining
+                                + " remain on the purchase order. "
+                                + "Another receipt may have been completed first."
+                );
+            }
+        }
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────
+    // --------------------------------------------------
+    // Helpers
+    // --------------------------------------------------
+
+    private void validateReceiptExists(GoodsReceipt grn) {
+
+        if (grn == null) {
+            throw new UserException(
+                    "Goods receipt not found."
+            );
+        }
+
+        if (grn.getStatus() == null) {
+            throw new UserException(
+                    "Goods receipt status is missing."
+            );
+        }
+    }
 
     private String productLabel(PurchaseOrderItem poItem) {
-        // ADAPT: "getName()" must match your Product entity's display field
-        try {
-            return poItem.getProduct() != null ? poItem.getProduct().getName()
-                 : "PO item #" + poItem.getId();
-        } catch (Exception e) {
-            return "PO item #" + poItem.getId();
+
+        if (poItem == null) {
+            return "Unknown product";
         }
+
+        if (poItem.getProduct() != null &&
+                poItem.getProduct().getName() != null) {
+
+            return poItem.getProduct().getName();
+        }
+
+        return "PO item #" + poItem.getId();
     }
 
-    private static int nz(Integer v) { return v == null ? 0 : v; }
+    private static int nz(Integer value) {
+        return value == null ? 0 : value;
+    }
 
-    private static boolean isBlank(String s) { return s == null || s.isBlank(); }
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
 }

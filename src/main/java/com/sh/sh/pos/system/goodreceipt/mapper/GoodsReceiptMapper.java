@@ -16,8 +16,8 @@ import com.sh.sh.pos.system.goodreceipt.dto.GoodsReceiptResponseDTO;
  */
 
 
-
-
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 import org.springframework.stereotype.Component;
 
 
@@ -26,112 +26,94 @@ import org.springframework.stereotype.Component;
  * and method signatures — GoodsReceiptServiceImpl injects and uses it
  * unchanged. No annotation processing involved.
  */
-@Component
-public class GoodsReceiptMapper {
+@Mapper(componentModel = "spring")
+public interface GoodsReceiptMapper {
 
-    // ── Detail ────────────────────────────────────────────────────────────
+    @Mapping(target = "status", expression =
+            "java(e.getStatus() != null ? e.getStatus().name() : null)")
+    @Mapping(target = "purchaseOrderId", source = "purchaseOrder.id")
+    @Mapping(target = "poNumber", source = "purchaseOrder.poNumber")
+    @Mapping(target = "supplierId", source = "supplier.id")
+    @Mapping(target = "supplierName", source = "supplier.name")
+    @Mapping(target = "warehouseId", source = "warehouse.id")
+    @Mapping(target = "warehouseName", source = "warehouse.name")
+    @Mapping(target = "branchId", source = "branch.id")
+    @Mapping(target = "branchName", source = "branch.name")
+    @Mapping(target = "receivedById", source = "receivedBy.id")
+    @Mapping(target = "receivedByName", source = "receivedBy.fullName")
+    @Mapping(target = "totalReceivedQuantity",
+            expression = "java(sumReceived(e))")
+    @Mapping(target = "totalAcceptedQuantity",
+            expression = "java(sumAccepted(e))")
+    @Mapping(target = "totalDamagedQuantity",
+            expression = "java(sumDamaged(e))")
+    @Mapping(target = "totalRejectedQuantity",
+            expression = "java(sumRejected(e))")
+    GoodsReceiptDTO toDto(GoodsReceipt e);
 
-    public GoodsReceiptDTO toDto(GoodsReceipt e) {
-        if (e == null) return null;
-        return GoodsReceiptDTO.builder()
-                .id(e.getId())
-                .grnNumber(e.getGrnNumber())
-                .status(e.getStatus() != null ? e.getStatus().name() : null)
-                .purchaseOrderId(e.getPurchaseOrder() != null ? e.getPurchaseOrder().getId() : null)
-                .poNumber(e.getPurchaseOrder() != null ? e.getPurchaseOrder().getPoNumber() : null)
-                .supplierId(e.getSupplier() != null ? e.getSupplier().getId() : null)
-                .supplierName(e.getSupplier() != null ? e.getSupplier().getName() : null)
-                .warehouseId(e.getWarehouse() != null ? e.getWarehouse().getId() : null)
-                .warehouseName(e.getWarehouse() != null ? e.getWarehouse().getName() : null)
-                .branchId(e.getBranch() != null ? e.getBranch().getId() : null)
-                // ADAPT: change getName() if your Branch entity uses a different display field
-                .branchName(e.getBranch() != null ? e.getBranch().getName() : null)
-                .receivedDate(e.getReceivedDate())
-                .receivedById(e.getReceivedBy() != null ? e.getReceivedBy().getId() : null)
-                .receivedByName(e.getReceivedBy() != null ? e.getReceivedBy().getFullName() : null)
-                .note(e.getNote())
-                .totalReceivedQuantity(sum(e, Field.RECEIVED))
-                .totalAcceptedQuantity(sum(e, Field.ACCEPTED))
-                .totalDamagedQuantity(sum(e, Field.DAMAGED))
-                .totalRejectedQuantity(sum(e, Field.REJECTED))
-                .createdAt(e.getCreatedAt())
-                .updatedAt(e.getUpdatedAt())
-                .items(toItemDtoList(e.getItems()))
-                .build();
+    @Mapping(target = "status", expression =
+            "java(e.getStatus() != null ? e.getStatus().name() : null)")
+    @Mapping(target = "purchaseOrderId", source = "purchaseOrder.id")
+    @Mapping(target = "poNumber", source = "purchaseOrder.poNumber")
+    @Mapping(target = "supplierName", source = "supplier.name")
+    @Mapping(target = "warehouseName", source = "warehouse.name")
+    @Mapping(target = "receivedByName", source = "receivedBy.fullName")
+    @Mapping(target = "itemCount",
+            expression = "java(e.getItems() != null ? e.getItems().size() : 0)")
+    @Mapping(target = "totalReceivedQuantity",
+            expression = "java(sumReceived(e))")
+    @Mapping(target = "totalDamagedQuantity",
+            expression = "java(sumDamaged(e))")
+    GoodsReceiptResponseDTO toResponseDto(GoodsReceipt e);
+
+    List<GoodsReceiptResponseDTO> toResponseDtoList(
+            List<GoodsReceipt> entities
+    );
+
+    @Mapping(target = "purchaseOrderItemId", source = "purchaseOrderItem.id")
+    @Mapping(target = "productId", source = "product.id")
+    @Mapping(target = "productName", source = "product.name")
+    @Mapping(target = "variantId", source = "productVariant.id")
+    @Mapping(target = "variantName", source = "productVariant.name")
+    GoodsReceiptItemDTO toItemDto(GoodsReceiptItem item);
+
+    List<GoodsReceiptItemDTO> toItemDtoList(
+            List<GoodsReceiptItem> items
+    );
+
+    default Integer sumReceived(GoodsReceipt receipt) {
+        return sum(receipt, 0);
     }
 
-    // ── List row ──────────────────────────────────────────────────────────
-
-    public GoodsReceiptResponseDTO toResponseDto(GoodsReceipt e) {
-        if (e == null) return null;
-        return GoodsReceiptResponseDTO.builder()
-                .id(e.getId())
-                .grnNumber(e.getGrnNumber())
-                .status(e.getStatus() != null ? e.getStatus().name() : null)
-                .purchaseOrderId(e.getPurchaseOrder() != null ? e.getPurchaseOrder().getId() : null)
-                .poNumber(e.getPurchaseOrder() != null ? e.getPurchaseOrder().getPoNumber() : null)
-                .supplierName(e.getSupplier() != null ? e.getSupplier().getName() : null)
-                .warehouseName(e.getWarehouse() != null ? e.getWarehouse().getName() : null)
-                .receivedDate(e.getReceivedDate())
-                .receivedByName(e.getReceivedBy() != null ? e.getReceivedBy().getFullName() : null)
-                .itemCount(e.getItems() != null ? e.getItems().size() : 0)
-                .totalReceivedQuantity(sum(e, Field.RECEIVED))
-                .totalDamagedQuantity(sum(e, Field.DAMAGED))
-                .createdAt(e.getCreatedAt())
-                .build();
+    default Integer sumAccepted(GoodsReceipt receipt) {
+        return sum(receipt, 1);
     }
 
-    public List<GoodsReceiptResponseDTO> toResponseDtoList(List<GoodsReceipt> entities) {
-        return entities == null ? List.of()
-                : entities.stream().map(this::toResponseDto).toList();
+    default Integer sumDamaged(GoodsReceipt receipt) {
+        return sum(receipt, 2);
     }
 
-    // ── Item ──────────────────────────────────────────────────────────────
-
-    public GoodsReceiptItemDTO toItemDto(GoodsReceiptItem i) {
-        if (i == null) return null;
-        return GoodsReceiptItemDTO.builder()
-                .id(i.getId())
-                .purchaseOrderItemId(i.getPurchaseOrderItem() != null ? i.getPurchaseOrderItem().getId() : null)
-                .productId(i.getProduct() != null ? i.getProduct().getId() : null)
-                .productName(i.getProduct() != null ? i.getProduct().getName() : null)
-                .variantId(i.getProductVariant() != null ? i.getProductVariant().getId() : null)
-                .variantName(i.getProductVariant() != null ? i.getProductVariant().getName() : null)
-                .requestedQuantity(i.getRequestedQuantity())
-                .receivedQuantity(i.getReceivedQuantity())
-                .acceptedQuantity(i.getAcceptedQuantity())
-                .damagedQuantity(i.getDamagedQuantity())
-                .rejectedQuantity(i.getRejectedQuantity())
-                .unitCost(i.getUnitCost())
-                .batchNumber(i.getBatchNumber())
-                .expiryDate(i.getExpiryDate())
-                .manufactureDate(i.getManufactureDate())
-                .note(i.getNote())
-                .build();
+    default Integer sumRejected(GoodsReceipt receipt) {
+        return sum(receipt, 3);
     }
 
-    public List<GoodsReceiptItemDTO> toItemDtoList(List<GoodsReceiptItem> items) {
-        return items == null ? List.of()
-                : items.stream().map(this::toItemDto).toList();
-    }
+    default Integer sum(GoodsReceipt receipt, int field) {
+        if (receipt.getItems() == null) {
+            return 0;
+        }
 
-    // ── Aggregates ────────────────────────────────────────────────────────
+        return receipt.getItems().stream()
+                .mapToInt(item -> {
+                    Integer value = switch (field) {
+                        case 0 -> item.getReceivedQuantity();
+                        case 1 -> item.getAcceptedQuantity();
+                        case 2 -> item.getDamagedQuantity();
+                        case 3 -> item.getRejectedQuantity();
+                        default -> 0;
+                    };
 
-    private enum Field { RECEIVED, ACCEPTED, DAMAGED, REJECTED }
-
-    private Integer sum(GoodsReceipt e, Field field) {
-        if (e.getItems() == null) return 0;
-        return e.getItems().stream()
-                .mapToInt(i -> nz(switch (field) {
-                    case RECEIVED -> i.getReceivedQuantity();
-                    case ACCEPTED -> i.getAcceptedQuantity();
-                    case DAMAGED -> i.getDamagedQuantity();
-                    case REJECTED -> i.getRejectedQuantity();
-                }))
+                    return value == null ? 0 : value;
+                })
                 .sum();
-    }
-
-    private static int nz(Integer v) {
-        return v == null ? 0 : v;
     }
 }

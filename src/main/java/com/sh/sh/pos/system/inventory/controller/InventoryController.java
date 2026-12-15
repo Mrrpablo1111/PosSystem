@@ -37,7 +37,7 @@ public class InventoryController {
 
     @PostMapping
     @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN', 'ROLE_STORE_ADMIN', 'ROLE_STORE_MANAGER', 'ROLE_BRANCH_MANAGER')")
-    public ResponseEntity<InventoryDTO> createInventory(@RequestBody InventoryCreateRequest request) {
+    public ResponseEntity<InventoryDTO> createInventory(@Valid  @RequestBody InventoryCreateRequest request) {
         InventoryDTO response = inventoryService.createInventory(request);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);

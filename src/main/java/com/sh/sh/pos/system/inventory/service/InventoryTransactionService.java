@@ -31,11 +31,11 @@ public interface InventoryTransactionService {
     // ── Write (internal callers only) ───────────────────────────────────
     InventoryTransaction recordTransaction(
             Inventory inventory,
-            int beforeQuantity,
-            int afterQuantity,
+            int quantityDelta,
             MovementType type,
             BigDecimal unitCost,
             String referenceType,
+            Long referenceLineId,
             Long referenceId,
             User performedBy,
             String reason);

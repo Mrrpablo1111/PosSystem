@@ -1,5 +1,6 @@
 package com.sh.sh.pos.system.security.util;
 
+import com.sh.sh.pos.system.inventory.model.InventoryTransaction;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
@@ -109,12 +110,19 @@ public class SecurityUtil {
             throw new AccessDeniedException("Branch not found");
         }
 
-        if(branch.getStore() == null){
-            throw new AccessDeniedException("Branch is not assigned to this store");
+        if (branch.getStore() == null) {
+            throw new AccessDeniedException(
+                    "Branch is not assigned to a store"
+            );
         }
 
-        User  user = getCurrentUser();
-        switch (user.getRole()){
+        User user = getCurrentUser();
+
+        switch (user.getRole()) {
+
+            case ROLE_ADMIN:
+                return;
+
             case ROLE_STORE_ADMIN:
                 requireStoreAdmin(branch.getStore(), user);
                 return;
@@ -126,11 +134,11 @@ public class SecurityUtil {
             case ROLE_BRANCH_MANAGER:
 
                 boolean isAssignedManager =
-                        branch.getManager() != null &&
-                                Objects.equals(
-                                        branch.getManager().getId(),
-                                        user.getId()
-                                );
+                        branch.getManager() != null
+                                && Objects.equals(
+                                branch.getManager().getId(),
+                                user.getId()
+                        );
 
                 if (!isAssignedManager) {
                     throw new AccessDeniedException(
@@ -140,6 +148,13 @@ public class SecurityUtil {
 
                 return;
 
+            case ROLE_BRANCH_ADMIN:
+                // Do not grant access until you define how a
+                // branch admin is assigned to a branch.
+                throw new AccessDeniedException(
+                        "Branch admin is not authorized for this branch"
+                );
+
             default:
                 throw new AccessDeniedException(
                         "Your role is not permitted to access this branch"
@@ -148,10 +163,9 @@ public class SecurityUtil {
     }
 
     public void checkAuthority(Inventory inventory) {
+
         if (inventory == null) {
-            throw new AccessDeniedException(
-                    "Inventory is not available"
-            );
+            throw new AccessDeniedException("Inventory not found");
         }
 
         if (inventory.getBranch() == null) {
@@ -160,9 +174,110 @@ public class SecurityUtil {
             );
         }
 
-        checkAuthority(inventory.getBranch());
+        if (inventory.getWarehouse() == null) {
+            throw new AccessDeniedException(
+                    "Inventory is not assigned to a warehouse"
+            );
+        }
+
+        if (inventory.getProduct() == null) {
+            throw new AccessDeniedException(
+                    "Inventory is not assigned to a product"
+            );
+        }
+
+        Branch branch = inventory.getBranch();
+
+        if (inventory.getWarehouse().getBranch() == null
+                || !Objects.equals(
+                inventory.getWarehouse().getBranch().getId(),
+                branch.getId()
+        )) {
+            throw new AccessDeniedException(
+                    "Inventory warehouse does not belong to its branch"
+            );
+        }
+
+        if (branch.getStore() == null
+                || inventory.getProduct().getStore() == null
+                || !Objects.equals(
+                branch.getStore().getId(),
+                inventory.getProduct().getStore().getId()
+        )) {
+            throw new AccessDeniedException(
+                    "Inventory product does not belong to its branch store"
+            );
+        }
+
+        if (inventory.getProductVariant() != null
+                && !Objects.equals(
+                inventory.getProductVariant().getProduct().getId(),
+                inventory.getProduct().getId()
+        )) {
+            throw new AccessDeniedException(
+                    "Inventory variant does not belong to its product"
+            );
+        }
+
+        checkAuthority(branch);
     }
 
+    public void checkAuthority(InventoryTransaction transaction) {
+
+        if (transaction == null) {
+            throw new AccessDeniedException(
+                    "Inventory transaction not found"
+            );
+        }
+
+        if (transaction.getBranch() == null) {
+            throw new AccessDeniedException(
+                    "Transaction is not assigned to a branch"
+            );
+        }
+
+        if (transaction.getWarehouse() == null
+                || transaction.getProduct() == null) {
+            throw new AccessDeniedException(
+                    "Transaction warehouse and product are required"
+            );
+        }
+
+        Branch branch = transaction.getBranch();
+
+        if (branch.getStore() == null
+                || transaction.getProduct().getStore() == null
+                || !Objects.equals(
+                branch.getStore().getId(),
+                transaction.getProduct().getStore().getId()
+        )) {
+            throw new AccessDeniedException(
+                    "Transaction product does not belong to its branch store"
+            );
+        }
+
+        if (transaction.getWarehouse().getBranch() == null
+                || !Objects.equals(
+                transaction.getWarehouse().getBranch().getId(),
+                branch.getId()
+        )) {
+            throw new AccessDeniedException(
+                    "Transaction warehouse does not belong to its branch"
+            );
+        }
+
+        if (transaction.getProductVariant() != null
+                && !Objects.equals(
+                transaction.getProductVariant().getProduct().getId(),
+                transaction.getProduct().getId()
+        )) {
+            throw new AccessDeniedException(
+                    "Transaction variant does not belong to its product"
+            );
+        }
+
+        checkAuthority(branch);
+    }
     public void checkAuthority(Product product) {
         if (product == null) {
             throw new AccessDeniedException("Product not found");

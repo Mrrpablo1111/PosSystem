@@ -112,4 +112,37 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
             """)
     Integer sumQuantityForItem(@Param("productId") Long productId,
                                @Param("variantId") Long variantId);
+
+
+
+    @Query("""
+    SELECT COALESCE(SUM(i.quantity - i.reservedQuantity), 0)
+    FROM Inventory i
+    WHERE i.product.id = :productId
+      AND i.warehouse.id = :warehouseId
+      AND (
+          (:variantId IS NULL AND i.productVariant IS NULL)
+          OR i.productVariant.id = :variantId
+      )
+    """)
+    Long getAvailableStock(
+            @Param("productId") Long productId,
+            @Param("variantId") Long variantId,
+            @Param("warehouseId") Long warehouseId
+    );
+
+
+    @Query("""
+        SELECT COALESCE(
+            SUM(i.quantity - i.reservedQuantity),
+            0
+        )
+        FROM Inventory i
+        WHERE i.product.id = :productId
+          AND i.branch.id = :branchId
+        """)
+    Long sumAvailableStockByProductAndBranch(
+            @Param("productId") Long productId,
+            @Param("branchId") Long branchId
+    );
 }

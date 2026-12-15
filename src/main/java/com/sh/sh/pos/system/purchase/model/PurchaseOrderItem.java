@@ -116,9 +116,13 @@ public class PurchaseOrderItem {
      * to keep remainingQuantity in sync.
      */
     public void syncRemaining() {
-        if (requestedQuantity != null && receivedQuantity != null) {
-            this.remainingQuantity = Math.max(0, requestedQuantity - receivedQuantity);
+        if (requestedQuantity == null || receivedQuantity == null) {
+            return;
         }
+        this.remainingQuantity = Math.max(
+                0,
+                requestedQuantity - receivedQuantity
+        );
     }
 
     /**

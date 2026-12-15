@@ -16,5 +16,5 @@ public class InventoryUpdateRequest {
     private Integer reorderLevel;
 
     @PositiveOrZero
-    private Integer lowStockAlert;
+    private Boolean lowStockAlert;
 }

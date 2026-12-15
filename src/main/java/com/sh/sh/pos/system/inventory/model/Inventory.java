@@ -60,7 +60,9 @@ public class Inventory {
     @Builder.Default
     private Integer quantity = 0;
 
-    private Integer lowStockAlert;
+    @Builder.Default
+    @Column(nullable = false)
+    private Boolean lowStockAlert = true;
 
     private LocalDateTime lastUpdate;
 

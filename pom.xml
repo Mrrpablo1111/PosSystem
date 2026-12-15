@@ -181,7 +181,6 @@
 				<artifactId>flyway-maven-plugin</artifactId>
 				<version>11.7.2</version>
 				<configuration>
-					<url>jdbc:mysql://localhost:3306/pos_system?useSSL=false&amp;allowPublicKeyRetrieval=true&amp;serverTimezone=UTC</url>
 					<user>pos_system</user>
 					<url>${env.DB_URL}</url>
 					<user>${env.DB_USERNAME}</user>

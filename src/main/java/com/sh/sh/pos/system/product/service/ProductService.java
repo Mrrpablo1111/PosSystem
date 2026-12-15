@@ -9,6 +9,7 @@ import com.sh.sh.pos.system.common.response.PageResponse;
 import com.sh.sh.pos.system.product.dto.request.ProductUpdateRequestDTO;
 
 import com.sh.sh.pos.system.product.dto.response.ProductDTO;
+import com.sh.sh.pos.system.product.dto.response.ProductSummaryDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -30,7 +31,7 @@ public interface ProductService {
 
 	List<ProductDTO> getProductByStoreId(Long storeId);
 
-	Page<ProductDTO> searchProducts(Long storeId,String keyword, Pageable pageable);
+	Page<ProductSummaryDTO> searchProducts(Long storeId, String keyword, Pageable pageable);
 
 
 	ProductDTO activateProduct(Long id);
