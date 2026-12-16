@@ -3,6 +3,10 @@ package com.sh.sh.pos.system.goodreceipt.service;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.sh.sh.pos.system.domain.MovementType;
+import com.sh.sh.pos.system.exception.UserException;
+import com.sh.sh.pos.system.exception.inventoryexception.InventoryValidationException;
+import com.sh.sh.pos.system.inventory.service.InventoryTransactionService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -56,10 +60,11 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     private final WarehouseRepository warehouseRepository;
     private final ProductBatchRepository productBatchRepository;
     private final InventoryRepository inventoryRepository;
-    private final InventoryTransactionRepository inventoryTransactionRepository;
+    private final InventoryTransactionService inventoryTransactionService;
     private final UserRepository userRepository;
     private final GoodsReceiptMapper mapper;
     private final GoodsReceiptValidator validator;
+
 
     // ═══════════════════════════════════════════════════════════════════════
     // Reads
@@ -169,7 +174,7 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     public GoodsReceiptDTO startReceiving(Long id) {
         GoodsReceipt grn = findGoodsReceiptOrThrow(id);
         validator.validateCanStartReceiving(grn);
-        grn.setStatus(GoodsReceiptStatus.RECEIVING);
+        grn.setStatus(GoodsReceiptStatus. RECEIVED);
         return mapper.toDto(goodsReceiptRepository.save(grn));
     }
 
@@ -178,34 +183,38 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
      * if any step fails (batch creation, inventory update), the whole receipt
      * rolls back and the PO is untouched.
      */
-    @Override
     @Transactional
     public GoodsReceiptDTO completeGoodsReceipt(Long id) {
+
         GoodsReceipt grn = findGoodsReceiptOrThrow(id);
+
         validator.validateCanComplete(grn);
+
         PurchaseOrder po = grn.getPurchaseOrder();
+
         validator.validatePurchaseOrderReceivable(po);
-        // Guard against a concurrent receipt completing first and shrinking "remaining"
+
+        // 1. Validate remaining quantities before changing anything
         validator.validateRemainingAtCompletion(grn);
 
-        // 1. Update PO item quantities
+        // 2. Update PO using accepted quantities only
         for (GoodsReceiptItem item : grn.getItems()) {
             applyToPurchaseOrderItem(item);
         }
-        // 2. Roll PO status up from its items
+
+        // 3. Update PO status
         updatePurchaseOrderStatus(po);
 
-        // 3. Post accepted stock to inventory (batch + transaction + quantity)
-
+        // 4. Post accepted stock to inventory
         for (GoodsReceiptItem item : grn.getItems()) {
-            int accepted = nz(item.getAcceptedQuantity());
-            if (accepted <= 0) {
-                continue;
+            if (nz(item.getAcceptedQuantity()) > 0) {
+                postToInventory(grn, item);
             }
-            postToInventory(grn, item);
         }
 
+        // 5. Mark GRN completed
         grn.setStatus(GoodsReceiptStatus.COMPLETED);
+
         return mapper.toDto(goodsReceiptRepository.save(grn));
     }
 
@@ -229,7 +238,7 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
         return GoodsReceiptDashboardDTO.builder()
                 .todayReceipts(goodsReceiptRepository.countTodayReceipts(today))
                 .pendingReceipts(goodsReceiptRepository.countByStatusIn(
-                        List.of(GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.RECEIVING)))
+                        List.of(GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.RECEIVED)))
                 .completedReceipts(goodsReceiptRepository.countByStatusIn(
                         List.of(GoodsReceiptStatus.COMPLETED)))
                 .damagedItems(goodsReceiptRepository.sumDamagedItems())
@@ -285,18 +294,29 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     // Private — PO integration
     // ═══════════════════════════════════════════════════════════════════════
 
-    private void applyToPurchaseOrderItem(GoodsReceiptItem item) {
-        PurchaseOrderItem poItem = item.getPurchaseOrderItem();
-        int previousReceived = nz(poItem.getReceivedQuantity());
-        int currentReceived = nz(item.getReceivedQuantity());
-        int requested = nz(poItem.getRequestedQuantity());
-        int newReceived = nz(poItem.getReceivedQuantity()) + nz(item.getReceivedQuantity());
-        int remaining = Math.max(0, requested - newReceived);
+    private void applyToPurchaseOrderItem(GoodsReceiptItem grnItem) {
+
+        PurchaseOrderItem poItem = grnItem.getPurchaseOrderItem();
+
+        int accepted = nz(grnItem.getAcceptedQuantity());
+
+        int newReceived =
+                nz(poItem.getReceivedQuantity()) + accepted;
+
+        if (newReceived > poItem.getRequestedQuantity()) {
+            throw new UserException(
+                    "Accepted quantity exceeds remaining purchase order quantity"
+            );
+        }
+
         poItem.setReceivedQuantity(newReceived);
-        poItem.setRemainingQuantity(remaining);
+
+        poItem.setRemainingQuantity(
+                poItem.getRequestedQuantity() - newReceived
+        );
+
         purchaseOrderItemRepository.save(poItem);
     }
-
     private void updatePurchaseOrderStatus(PurchaseOrder po) {
         boolean allReceived = po.getItems().stream()
                 .allMatch(i -> nz(i.getRemainingQuantity()) == 0);
@@ -316,44 +336,86 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     // ═══════════════════════════════════════════════════════════════════════
 
     private void postToInventory(GoodsReceipt grn, GoodsReceiptItem item) {
-        int accepted = nz(item.getAcceptedQuantity());
-        if (accepted <= 0) { return; }
 
-        // 1. Product batch — only for batch-tracked lines.
-        // ProductBatch.expiryDate is NOT NULL, so lines without an expiry
-        // (non-perishables) skip the batch and still post to inventory.
+        int accepted = nz(item.getAcceptedQuantity());
+
+        if (accepted <= 0) {
+            return;
+        }
+
+        if (grn.getBranch() == null) {
+            throw new InventoryValidationException(
+                    "Goods receipt branch is required"
+            );
+        }
+
+        if (grn.getWarehouse() == null
+                || grn.getWarehouse().getBranch() == null) {
+            throw new InventoryValidationException(
+                    "Goods receipt warehouse and its branch are required"
+            );
+        }
+
+        if (!grn.getWarehouse().getBranch().getId()
+                .equals(grn.getBranch().getId())) {
+            throw new InventoryValidationException(
+                    "Warehouse does not belong to goods receipt branch"
+            );
+        }
+
+        // 1. Create/update batch when applicable.
         if (isBatchTracked(item)) {
             upsertProductBatch(grn, item, accepted);
         }
 
-        // 2. Inventory transaction — the audit trail entry
-        InventoryTransaction txn = InventoryTransaction.builder()
-                .product(item.getProduct())
-                .productVariant(item.getProductVariant())
-                .warehouse(grn.getWarehouse())
-                .quantity(accepted) // positive = stock in
-                .referenceType(REF_TYPE_GOODS_RECEIPT)
-                .referenceId(grn.getId())
-                .note("Goods receipt " + grn.getGrnNumber())
-                .build();
-        inventoryTransactionRepository.save(txn);
-
-        // 3. Inventory quantity — find-or-create, then increment
+        // 2. Find or create inventory.
         Inventory inventory = inventoryRepository
                 .findByProductIdAndProductVariantIdAndWarehouseId(
                         item.getProduct().getId(),
-                        item.getProductVariant() != null ? item.getProductVariant().getId() : null,
-                        grn.getWarehouse().getId())
+                        item.getProductVariant() != null
+                                ? item.getProductVariant().getId()
+                                : null,
+                        grn.getWarehouse().getId()
+                )
                 .orElseGet(() -> Inventory.builder()
-                        .branch(grn.getBranch()) // branch is NOT NULL — required for new rows
+                        .branch(grn.getBranch())
                         .product(item.getProduct())
                         .productVariant(item.getProductVariant())
                         .warehouse(grn.getWarehouse())
                         .quantity(0)
-                        .build());
-            
-        int currentQuantity = nz( inventory.getQuantity() );
-        inventory.setQuantity( currentQuantity + accepted );
+                        .build()
+                );
+
+        // 3. Validate inventory belongs to this branch.
+        if (inventory.getBranch() == null
+                || !inventory.getBranch().getId()
+                .equals(grn.getBranch().getId())) {
+            throw new InventoryValidationException(
+                    "Inventory branch does not match goods receipt branch"
+            );
+        }
+
+        // 4. Persist first, especially when this is a new inventory row.
+        inventory = inventoryRepository.save(inventory);
+
+        // 5. Record immutable stock movement.
+        inventoryTransactionService.recordTransaction(
+                inventory,
+                accepted,
+                MovementType.PURCHASE, // Replace with your actual enum constant
+                item.getUnitCost(),
+                InventoryTransaction.REF_GOODS_RECEIPT,
+                grn.getId(),
+                item.getId(),
+                grn.getReceivedBy(),
+                "Goods receipt " + grn.getGrnNumber()
+        );
+
+        // 6. Update current stock.
+        int currentQuantity = nz(inventory.getQuantity());
+
+        inventory.setQuantity(currentQuantity + accepted);
+
         inventoryRepository.save(inventory);
     }
 

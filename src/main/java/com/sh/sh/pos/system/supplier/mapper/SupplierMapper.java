@@ -1,33 +1,45 @@
 package com.sh.sh.pos.system.supplier.mapper;
 
+import com.sh.sh.pos.system.supplier.dto.request.SupplierCreateRequest;
+import com.sh.sh.pos.system.supplier.dto.request.SupplierUpdateRequest;
 import com.sh.sh.pos.system.supplier.model.Supplier;
 import com.sh.sh.pos.system.supplier.dto.SupplierDTO;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.NullValuePropertyMappingStrategy;
 
-public class SupplierMapper {
-    private SupplierMapper() {
-    }
+@Mapper(
+        componentModel = "spring",
+        nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE
+)
+public interface SupplierMapper {
 
-    public static SupplierDTO toDTO(Supplier s) {
+    // Entity -> Response DTO
+    @Mapping(target = "storeId", source = "store.id")
+    SupplierDTO toDTO(Supplier supplier);
 
-        SupplierDTO dto = new SupplierDTO();
+    // Create Request -> Entity
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "store", ignore = true)
+    @Mapping(target = "status", ignore = true)
+    @Mapping(target = "openingBalance", ignore = true)
+    @Mapping(target = "currentBalance", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    Supplier toEntity(SupplierCreateRequest request);
 
-        dto.setId(s.getId());
-        dto.setCode(s.getCode());
-        dto.setName(s.getName());
-        dto.setPhone(s.getPhone());
-        dto.setEmail(s.getEmail());
-        dto.setAddress(s.getAddress());
-        dto.setTaxNumber(s.getTaxNumber());
-        dto.setCountry(s.getCountry());
-        dto.setContactPerson(s.getContactPerson());
-        dto.setPaymentTermDays(s.getPaymentTermDays());
-        dto.setCreditLimit(s.getCreditLimit());
-        dto.setStatus(s.getStatus());
-
-        if (s.getStore() != null) {
-            dto.setStoreId(s.getStore().getId());
-        }
-
-        return dto;
-    }
+    // Update Request -> Existing Entity
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "code", ignore = true)
+    @Mapping(target = "store", ignore = true)
+    @Mapping(target = "status", ignore = true)
+    @Mapping(target = "openingBalance", ignore = true)
+    @Mapping(target = "currentBalance", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    void updateEntity(
+            SupplierUpdateRequest request,
+            @MappingTarget Supplier supplier
+    );
 }

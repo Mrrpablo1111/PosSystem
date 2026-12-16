@@ -34,7 +34,7 @@ public class GoodsReceiptValidator {
     private static final Set<GoodsReceiptStatus> CANCELLABLE_STATUSES =
             Set.of(
                     GoodsReceiptStatus.DRAFT,
-                    GoodsReceiptStatus.RECEIVING
+                    GoodsReceiptStatus.RECEIVED
             );
 
     // --------------------------------------------------
@@ -304,7 +304,7 @@ public class GoodsReceiptValidator {
         /*
          * Only RECEIVING can be completed.
          */
-        if (grn.getStatus() != GoodsReceiptStatus.RECEIVING) {
+        if (grn.getStatus() != GoodsReceiptStatus.RECEIVED) {
             throw new UserException(
                     "Only RECEIVING receipts can be completed. "
                             + grn.getGrnNumber()

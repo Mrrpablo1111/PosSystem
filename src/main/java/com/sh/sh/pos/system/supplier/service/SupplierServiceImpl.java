@@ -1,7 +1,11 @@
 package com.sh.sh.pos.system.supplier.service;
 
+import java.math.BigDecimal;
 import java.util.List;
 
+import com.sh.sh.pos.system.security.util.SecurityUtil;
+import com.sh.sh.pos.system.supplier.dto.request.SupplierCreateRequest;
+import com.sh.sh.pos.system.supplier.dto.request.SupplierUpdateRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,69 +26,74 @@ import lombok.RequiredArgsConstructor;
 public class SupplierServiceImpl implements SupplierService {
 
     private final SupplierRepository supplierRepository;
+    private final SupplierMapper supplierMapper;
     private final StoreRepository storeRepository;
+    private final SecurityUtil securityUtil;
 
     @Override
     @Transactional
-    public SupplierDTO create(SupplierDTO dto) {
+    public SupplierDTO create(SupplierCreateRequest request) {
 
-        Store store = storeRepository.findById(dto.getStoreId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Store not found with id: " + dto.getStoreId()));
+        Long storeId = securityUtil.getCurrentStoreId();
 
-        if (supplierRepository.existsByCode(dto.getCode())) {
-            throw new UserException("Supplier code already exists: " + dto.getCode());
+        if (supplierRepository.existsByCode(request.getCode())) {
+            throw new UserException("Supplier code already exists");
         }
 
-        Supplier supplier = Supplier.builder()
-                .code(dto.getCode())
-                .name(dto.getName())
-                .phone(dto.getPhone())
-                .email(dto.getEmail())
-                .address(dto.getAddress())
-                .taxNumber(dto.getTaxNumber())
-                .contactPerson(dto.getContactPerson())
-                .country(dto.getCountry())
-                .paymentTermDays(dto.getPaymentTermDays())
-                .creditLimit(dto.getCreditLimit())
-                .status(SupplierStatus.ACTIVE)
-                .store(store)
-                .build();
+        Store store = storeRepository.findById(storeId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Store not found"));
 
-        return SupplierMapper.toDTO(supplierRepository.save(supplier));
+        Supplier supplier = supplierMapper.toEntity(request);
+
+        supplier.setStore(store);
+        supplier.setStatus(SupplierStatus.ACTIVE);
+        supplier.setOpeningBalance(BigDecimal.ZERO);
+        supplier.setCurrentBalance(BigDecimal.ZERO);
+
+        Supplier saved = supplierRepository.save(supplier);
+
+        return supplierMapper.toDTO(saved);
     }
-
     @Override
     @Transactional
-    public SupplierDTO update(Long id, SupplierDTO dto) {
+    public SupplierDTO update(Long id, SupplierUpdateRequest request) {
 
-        Supplier supplier = findSupplierOrThrow(id);
+        Long storeId = securityUtil.getCurrentStoreId();
 
-        supplier.setName(dto.getName());
-        supplier.setPhone(dto.getPhone());
-        supplier.setEmail(dto.getEmail());
-        supplier.setAddress(dto.getAddress());
-        supplier.setTaxNumber(dto.getTaxNumber());
-        supplier.setContactPerson(dto.getContactPerson());
-        supplier.setCountry(dto.getCountry());
-        supplier.setPaymentTermDays(dto.getPaymentTermDays());
-        supplier.setCreditLimit(dto.getCreditLimit());
+        Supplier supplier = supplierRepository
+                .findByIdAndStoreId(id, storeId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Supplier not found"));
 
-        return SupplierMapper.toDTO(supplierRepository.save(supplier));
+        supplierMapper.updateEntity(request, supplier);
+
+        Supplier updated = supplierRepository.save(supplier);
+
+        return supplierMapper.toDTO(updated);
     }
 
     @Override
     @Transactional(readOnly = true)
     public SupplierDTO getById(Long id) {
-        return SupplierMapper.toDTO(findSupplierOrThrow(id));
+
+        Long storeId = securityUtil.getCurrentStoreId();
+
+        Supplier supplier = supplierRepository
+                .findByIdAndStoreId(id, storeId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Supplier not found"));
+
+        return supplierMapper.toDTO(supplier);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<SupplierDTO> getByStore(Long storeId) {
+
         return supplierRepository.findByStoreId(storeId)
                 .stream()
-                .map(SupplierMapper::toDTO)
+                .map(supplierMapper::toDTO)
                 .toList();
     }
 

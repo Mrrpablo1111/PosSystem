@@ -29,6 +29,8 @@ public interface PurchaseOrderService {
 
     PurchaseOrderDTO sendToSupplier(Long id);
 
+    PurchaseOrderDTO submitForApproval(Long id);
+
     void resendToSupplier(Long id);
 
     // ── Tracking ──────────────────────────────────────────────────────────

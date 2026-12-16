@@ -3,12 +3,14 @@ package com.sh.sh.pos.system.supplier.service;
 import java.util.List;
 
 import com.sh.sh.pos.system.supplier.dto.SupplierDTO;
+import com.sh.sh.pos.system.supplier.dto.request.SupplierCreateRequest;
+import com.sh.sh.pos.system.supplier.dto.request.SupplierUpdateRequest;
 
 public interface SupplierService {
 
-    SupplierDTO create(SupplierDTO dto);
+    SupplierDTO create(SupplierCreateRequest request);
 
-    SupplierDTO update(Long id, SupplierDTO dto);
+    SupplierDTO update(Long id, SupplierUpdateRequest request);
 
     SupplierDTO getById(Long id);
 

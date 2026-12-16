@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import com.sh.sh.pos.system.security.util.SecurityUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +51,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         private final ProductRepository productRepository;
         private final ProductVariantRepository variantRepository;
         private final PurchaseOrderMapper mapper;
+        private  final SecurityUtil securityUtil;
         private final EmailService emailService;
 
         // ── Read ──────────────────────────────────────────────────────────────
@@ -65,10 +67,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         @Override
         @Transactional(readOnly = true)
         public List<PurchaseOrderDTO> getAll() {
-                return purchaseOrderRepository.findAll()
-                                .stream()
-                                .map(mapper::toDTO)
-                                .toList();
+                Long storeId = securityUtil.getCurrentStoreId();
+
+                return purchaseOrderRepository.findByBranchStoreId(storeId)
+                        .stream()
+                        .map(mapper::toDTO)
+                        .toList();
         }
 
         @Override
@@ -83,28 +87,54 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         @Transactional
         public PurchaseOrderDTO create(CreatePurchaseOrderRequest req) {
 
+                if (req.getItems() == null || req.getItems().isEmpty()) {
+                        throw new UserException(
+                                "Purchase order must contain at least one item"
+                        );
+                }
+
                 Supplier supplier = findSupplier(req.getSupplierId());
                 Branch branch = findBranch(req.getBranchId());
 
-                // ── Currency resolution ───────────────────────────────────────────
-                // FIX: currencyId is optional. If null or 0 → fall back to USD.
-                // This prevents "Unable to find Currency with id 0" when the
-                // frontend does not send a currency or sends 0.
+                // Validate branch access
+                securityUtil.checkAuthority(branch);
+
+                // Validate branch belongs to current user's store
+                Long storeId = securityUtil.getCurrentStoreId();
+
+                if (!branch.getStore().getId().equals(storeId)) {
+                        throw new UserException(
+                                "Branch does not belong to your store"
+                        );
+                }
+
                 Currency currency = resolveCurrency(req.getCurrencyId());
 
-                List<PurchaseOrderItem> items = req.getItems().stream()
-                                .map(this::toOrderItem)
-                                .toList();
+                List<PurchaseOrderItem> items = req.getItems()
+                        .stream()
+                        .map(item -> toOrderItem(item, branch))
+                        .toList();
 
-                PurchaseOrder order = mapper.toEntity(req, supplier, branch, currency, items);
+                PurchaseOrder order = mapper.toEntity(
+                        req,
+                        supplier,
+                        branch,
+                        currency,
+                        items
+                );
 
-                items.forEach(it -> it.setPurchaseOrder(order));
+                // New purchase orders always start as DRAFT
+                order.setStatus(PurchaseOrderStatus.DRAFT);
 
                 order.setPoNumber(generatePoNumber());
+
                 order.setSubtotal(calculateSubtotal(items));
+
                 order.setTotalAmount(calculateTotal(order));
 
-                return mapper.toDTO(purchaseOrderRepository.save(order));
+                PurchaseOrder saved = purchaseOrderRepository.save(order);
+
+                return mapper.toDTO(saved);
         }
 
         // ── Approve ───────────────────────────────────────────────────────────
@@ -112,18 +142,19 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         @Override
         @Transactional
         public PurchaseOrderDTO approve(Long id) {
+
                 PurchaseOrder order = findOrThrow(id);
 
-                if (order.getStatus() != PurchaseOrderStatus.PENDING &&
-                                order.getStatus() != PurchaseOrderStatus.DRAFT) {
-                        throw new IllegalStateException(
-                                        "Cannot approve a PO with status: " + order.getStatus());
+                if (order.getStatus() != PurchaseOrderStatus.PENDING) {
+                        throw new UserException(
+                                "Only pending purchase orders can be approved"
+                        );
                 }
 
                 order.setStatus(PurchaseOrderStatus.APPROVED);
-                return mapper.toDTO(purchaseOrderRepository.save(order));
-        }
 
+                return mapper.toDTO(order);
+        }
         // ── Cancel ────────────────────────────────────────────────────────────
 
         @Override
@@ -131,14 +162,22 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         public PurchaseOrderDTO cancel(Long id) {
                 PurchaseOrder order = findOrThrow(id);
 
-                if (order.getStatus() == PurchaseOrderStatus.RECEIVED ||
-                                order.getStatus() == PurchaseOrderStatus.CLOSED) {
-                        throw new IllegalStateException(
-                                        "Cannot cancel a PO with status: " + order.getStatus());
+                if (order.getStatus() == PurchaseOrderStatus.CANCELLED ||
+                        order.getStatus() == PurchaseOrderStatus.RECEIVED ||
+                        order.getStatus() == PurchaseOrderStatus.CLOSED ||
+                        order.getStatus() == PurchaseOrderStatus.PARTIALLY_RECEIVED) {
+
+                        throw new UserException(
+                                "Cannot cancel purchase order with status: "
+                                        + order.getStatus()
+                        );
                 }
 
                 order.setStatus(PurchaseOrderStatus.CANCELLED);
-                return mapper.toDTO(purchaseOrderRepository.save(order));
+
+                return mapper.toDTO(
+                        purchaseOrderRepository.save(order)
+                );
         }
 
         // ── Receive goods ─────────────────────────────────────────────────────
@@ -168,8 +207,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                                                 "Received qty exceeds requested for item: " + item.getId());
                         }
 
-                        item.setReceivedQuantity(newReceived);
-                        item.syncRemaining();
+
 
                         if (receipt.getNote() != null && !receipt.getNote().isBlank()) {
                                 item.setNote(receipt.getNote());
@@ -206,17 +244,23 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         public PurchaseOrderDTO sendToSupplier(Long id) {
                 PurchaseOrder order = findOrThrow(id);
 
-                if (order.getStatus() != PurchaseOrderStatus.DRAFT) {
-                        throw new IllegalStateException(
-                                        "Can only send a DRAFT PO to supplier, current status: "
-                                                        + order.getStatus());
+                if (order.getStatus() != PurchaseOrderStatus.APPROVED) {
+                        throw new UserException(
+                                "Only approved purchase orders can be sent to suppliers"
+                        );
                 }
 
-                order.setStatus(PurchaseOrderStatus.PENDING);
+                if (order.getSentToSupplierAt() != null) {
+                        throw new UserException(
+                                "Purchase order has already been sent"
+                        );
+                }
+
                 order.setSentToSupplierAt(LocalDateTime.now());
+
                 PurchaseOrder saved = purchaseOrderRepository.save(order);
 
-                emailService.sendPurchaseOrderEmail(saved); // ← this line must exist
+                emailService.sendPurchaseOrderEmail(saved);
 
                 return mapper.toDTO(saved);
         }
@@ -287,36 +331,83 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                                                 "Currency not found or inactive: " + currencyId));
         }
 
-        private PurchaseOrderItem toOrderItem(PurchaseOrderItemRequest req) {
+        private PurchaseOrderItem toOrderItem(
+                PurchaseOrderItemRequest req,
+                Branch branch
+        ) {
                 Product product = findProduct(req.getProductId());
 
-                ProductVariant variant = req.getVariantId() != null
-                                ? findVariant(req.getVariantId())
-                                : null;
+                // Validate product belongs to the branch's store
+                securityUtil.checkAuthority(product);
 
-                BigDecimal discPct = req.getDiscountPct() != null
-                                ? req.getDiscountPct()
-                                : BigDecimal.ZERO;
+                if (product.getStore() == null ||
+                        branch.getStore() == null ||
+                        !product.getStore().getId().equals(branch.getStore().getId())) {
+
+                        throw new UserException(
+                                "Product does not belong to the selected branch's store"
+                        );
+                }
+
+                ProductVariant variant = req.getVariantId() != null
+                        ? findVariant(req.getVariantId())
+                        : null;
+
+                // Validate variant belongs to selected product
+                if (variant != null &&
+                        (variant.getProduct() == null ||
+                                !variant.getProduct().getId().equals(product.getId()))) {
+
+                        throw new UserException(
+                                "Selected variant does not belong to the selected product"
+                        );
+                }
+
+                if (req.getRequestedQuantity() == null ||
+                        req.getRequestedQuantity() <= 0) {
+                        throw new UserException(
+                                "Requested quantity must be greater than zero"
+                        );
+                }
+
+                if (req.getUnitCost() == null ||
+                        req.getUnitCost().compareTo(BigDecimal.ZERO) < 0) {
+                        throw new UserException(
+                                "Unit cost cannot be negative"
+                        );
+                }
+
+                BigDecimal discount = req.getDiscountPct() != null
+                        ? req.getDiscountPct()
+                        : BigDecimal.ZERO;
+
+                if (discount.compareTo(BigDecimal.ZERO) < 0 ||
+                        discount.compareTo(BigDecimal.valueOf(100)) > 0) {
+                        throw new UserException(
+                                "Discount must be between 0 and 100"
+                        );
+                }
 
                 BigDecimal base = req.getUnitCost()
-                                .multiply(BigDecimal.valueOf(req.getRequestedQuantity()));
+                        .multiply(BigDecimal.valueOf(req.getRequestedQuantity()));
 
                 BigDecimal total = base.subtract(
-                                base.multiply(discPct).divide(BigDecimal.valueOf(100)));
+                        base.multiply(discount)
+                                .divide(BigDecimal.valueOf(100))
+                );
 
                 return PurchaseOrderItem.builder()
-                                .product(product)
-                                .variant(variant)
-                                .requestedQuantity(req.getRequestedQuantity())
-                                .receivedQuantity(0)
-                                .remainingQuantity(req.getRequestedQuantity())
-                                .unitCost(req.getUnitCost())
-                                .discountPct(discPct)
-                                .totalCost(total)
-                                .note(req.getNote())
-                                .build();
+                        .product(product)
+                        .variant(variant)
+                        .requestedQuantity(req.getRequestedQuantity())
+                        .receivedQuantity(0)
+                        .remainingQuantity(req.getRequestedQuantity())
+                        .unitCost(req.getUnitCost())
+                        .discountPct(discount)
+                        .totalCost(total)
+                        .note(req.getNote())
+                        .build();
         }
-
         private BigDecimal calculateSubtotal(List<PurchaseOrderItem> items) {
                 return items.stream()
                                 .map(PurchaseOrderItem::getTotalCost)
@@ -336,9 +427,15 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
 
         private PurchaseOrder findOrThrow(Long id) {
-                return purchaseOrderRepository.findById(id)
-                                .orElseThrow(() -> new EntityNotFoundException(
-                                                "Purchase Order not found: " + id));
+                Long storeId = securityUtil.getCurrentStoreId();
+
+                return purchaseOrderRepository
+                        .findByIdAndBranch_Store_Id(id, storeId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Purchase order not found: " + id
+                                )
+                        );
         }
 
         private BigDecimal orZero(BigDecimal v) {
@@ -367,5 +464,28 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 return variantRepository.findById(id)
                                 .orElseThrow(() -> new EntityNotFoundException(
                                                 "Variant not found: " + id));
+        }
+
+        @Override
+        @Transactional
+        public PurchaseOrderDTO submitForApproval(Long id) {
+
+                PurchaseOrder order = findOrThrow(id);
+
+                if (order.getStatus() != PurchaseOrderStatus.DRAFT) {
+                        throw new UserException(
+                                "Only draft purchase orders can be submitted"
+                        );
+                }
+
+                if (order.getItems() == null || order.getItems().isEmpty()) {
+                        throw new UserException(
+                                "Purchase order must contain at least one item"
+                        );
+                }
+
+                order.setStatus(PurchaseOrderStatus.PENDING);
+
+                return mapper.toDTO(order);
         }
 }

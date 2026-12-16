@@ -24,6 +24,11 @@ public interface PurchaseOrderRepository
     @Query("SELECT po FROM PurchaseOrder po LEFT JOIN FETCH po.branch b LEFT JOIN FETCH b.store s")
     List<PurchaseOrder> findAllWithBranchAndStore();
 
+    Optional<PurchaseOrder> findByIdAndBranch_Store_Id(
+            Long id,
+            Long storeId
+    );
+
     Optional<PurchaseOrder> findByPoNumber(String poNumber);
 
     // ── Filter by supplier ────────────────────────────────────────────────
