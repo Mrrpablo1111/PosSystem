@@ -6,18 +6,7 @@ import java.time.LocalDateTime;
 import com.sh.sh.pos.system.domain.SupplierStatus;
 import com.sh.sh.pos.system.store.model.Store;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -38,27 +27,28 @@ public class Supplier {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // ERP UNIQUE CODE
     @Column(unique = true, nullable = false)
-    private String code; // SUP-0001
+    private String code;
 
     private String name;
-
     private String phone;
 
+    @Column(length = 255)
     private String email;
 
+    @Column(length = 255)
     private String address;
 
     private String taxNumber;
 
+    @Column(name = "contact_person")
     private String contactPerson;
 
     private String country;
 
-    // PAYMENT CONTROL (IMPORTANT ERP FIELD)
-    private Integer paymentTermDays; // e.g. 30, 60, 90 days
+    private Integer paymentTermDays;
 
+    @Column(name = "credit_limit", precision = 15, scale = 2)
     private BigDecimal creditLimit;
 
     private BigDecimal openingBalance;
@@ -66,20 +56,15 @@ public class Supplier {
     @Builder.Default
     private BigDecimal currentBalance = BigDecimal.ZERO;
 
-    // STATUS CONTROL
     @Enumerated(EnumType.STRING)
     @Builder.Default
     private SupplierStatus status = SupplierStatus.ACTIVE;
-    
 
-    // RELATION
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "store_id", nullable = false)
     private Store store;
 
-    // AUDIT
     private LocalDateTime createdAt;
-
     private LocalDateTime updatedAt;
 
     @PrePersist
@@ -88,7 +73,7 @@ public class Supplier {
     }
 
     @PreUpdate
-    protected void onUpdate() {
+    void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
 }

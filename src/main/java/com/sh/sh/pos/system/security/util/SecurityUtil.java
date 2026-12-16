@@ -291,4 +291,15 @@ public class SecurityUtil {
         checkAuthority(product.getStore());
 
     }
+    public Long getCurrentStoreId() {
+        User user = getCurrentUser();
+
+        if (user.getStore() == null || user.getStore().getId() == null) {
+            throw new AccessDeniedException(
+                    "Authenticated user is not assigned to a store"
+            );
+        }
+
+        return user.getStore().getId();
+    }
 }

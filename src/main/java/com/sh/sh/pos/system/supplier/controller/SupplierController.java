@@ -2,6 +2,11 @@ package com.sh.sh.pos.system.supplier.controller;
 
 import java.util.List;
 
+import com.sh.sh.pos.system.supplier.dto.request.SupplierCreateRequest;
+import com.sh.sh.pos.system.supplier.dto.request.SupplierUpdateRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,16 +28,20 @@ public class SupplierController {
     private final SupplierService supplierService;
 
     @PostMapping
-    public SupplierDTO create(@RequestBody SupplierDTO dto) {
-        return supplierService.create(dto);
+    public ResponseEntity<SupplierDTO> create(
+            @Valid @RequestBody SupplierCreateRequest request) {
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(supplierService.create(request));
     }
 
     @PutMapping("/{id}")
-    public SupplierDTO update(@PathVariable Long id,
-                              @RequestBody SupplierDTO dto) {
-        return supplierService.update(id, dto);
-    }
+    public ResponseEntity<SupplierDTO> update(
+            @PathVariable Long id,
+            @Valid @RequestBody SupplierUpdateRequest request) {
 
+        return ResponseEntity.ok(supplierService.update(id, request));
+    }
     @GetMapping("/{id}")
     public SupplierDTO getById(@PathVariable Long id) {
         return supplierService.getById(id);

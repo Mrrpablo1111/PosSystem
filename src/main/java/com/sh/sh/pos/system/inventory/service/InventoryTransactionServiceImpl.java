@@ -33,6 +33,7 @@ public class InventoryTransactionServiceImpl implements InventoryTransactionServ
     private final InventoryValidationService inventoryValidationService;
     private final SecurityUtil securityUtil;
 
+
     // ═══════════════════════════════════════════════════════════════════
     // Write — internal callers only (GoodsReceiptService, etc.)
     // ═══════════════════════════════════════════════════════════════════

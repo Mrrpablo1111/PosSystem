@@ -114,24 +114,22 @@ public class PurchaseOrderController {
 
         // ── Receive goods ─────────────────────────────────────────────────────
 
-        /**
-         * POST /api/purchase-orders/receive
-         * Records received quantities per line item.
-         * Supports partial delivery — only include items that arrived.
-         * Automatically promotes PO status to PARTIALLY_RECEIVED or RECEIVED.
-         */
-        @PostMapping("/receive")
-        public ResponseEntity<PurchaseOrderDTO> receiveGoods(
-                        @Valid @RequestBody ReceiveGoodsRequestDTO req) {
 
-                return ResponseEntity.ok(
-                                purchaseOrderService.receiveGoods(req));
-        }
 
         @PutMapping("/{id}/resend")
         public ResponseEntity<Void> resend(@PathVariable Long id) {
                 purchaseOrderService.resendToSupplier(id);
                 return ResponseEntity.noContent().build();
+        }
+
+
+        @PutMapping("/{id}/submit")
+        public ResponseEntity<PurchaseOrderDTO> submitForApproval(
+                @PathVariable Long id
+        ) {
+                return ResponseEntity.ok(
+                        purchaseOrderService.submitForApproval(id)
+                );
         }
         // ── Tracking ──────────────────────────────────────────────────────────
 

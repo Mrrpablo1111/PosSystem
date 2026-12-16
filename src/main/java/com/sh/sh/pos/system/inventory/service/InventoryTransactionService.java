@@ -35,8 +35,8 @@ public interface InventoryTransactionService {
             MovementType type,
             BigDecimal unitCost,
             String referenceType,
-            Long referenceLineId,
             Long referenceId,
+            Long referenceLineId,
             User performedBy,
             String reason);
 

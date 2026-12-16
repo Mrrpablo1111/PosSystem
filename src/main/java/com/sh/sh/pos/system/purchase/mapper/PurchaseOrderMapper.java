@@ -4,6 +4,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.sh.sh.pos.system.domain.PurchaseOrderStatus;
+import org.mapstruct.AfterMapping;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
 import org.springframework.stereotype.Component;
 
 import com.sh.sh.pos.system.currency.mapper.CurrencyMapper;
@@ -22,174 +27,201 @@ import com.sh.sh.pos.system.purchase.dto.CreatePurchaseOrderRequest.PurchaseOrde
 
 import lombok.RequiredArgsConstructor;
 
-@Component
-@RequiredArgsConstructor
-public class PurchaseOrderMapper {
-       
-        private final CurrencyMapper currencyMapper;
+@Mapper(
+        componentModel = "spring",
+        uses = CurrencyMapper.class
+)
+public interface PurchaseOrderMapper {
+
+        // Entity -> Response DTO
+
+        @Mapping(target = "supplierId", source = "supplier.id")
+        @Mapping(target = "supplierName", source = "supplier.name")
+        @Mapping(target = "branchId", source = "branch.id")
+        @Mapping(target = "branchName", source = "branch.name")
+        @Mapping(
+                target = "status",
+                expression = "java(order.getStatus() == null ? null : order.getStatus().name())"
+        )
+        @Mapping(
+                target = "fullyReceived",
+                expression = "java(isFullyReceived(order))"
+        )
+        @Mapping(
+                target = "overdue",
+                expression = "java(isOverdue(order))"
+        )
+        @Mapping(
+                target = "items",
+                expression = "java(mapItems(order.getItems()))"
+        )
+        @Mapping(
+                target = "invoices",
+                expression = "java(mapInvoices(order))"
+        )
+        PurchaseOrderDTO toDTO(PurchaseOrder order);
 
 
-        // ── Entity → DTO ──────────────────────────────────────────────────────
+        // Item Entity -> Item DTO
 
-        public PurchaseOrderDTO toDTO(PurchaseOrder order) {
+        @Mapping(target = "productId", source = "product.id")
+        @Mapping(target = "productName", source = "product.name")
+        @Mapping(target = "variantId", source = "variant.id")
+        @Mapping(target = "variantName", source = "variant.name")
+        @Mapping(
+                target = "fullyReceived",
+                expression = "java(item.isFullyReceived())"
+        )
+        PurchaseOrderItemDTO toItemDTO(PurchaseOrderItem item);
 
-                boolean fullyReceived = order.getItems() != null
-                                && !order.getItems().isEmpty()
-                                && order.getItems().stream().allMatch(PurchaseOrderItem::isFullyReceived);
 
-                boolean overdue = order.getExpectedDelivery() != null
-                                && order.getExpectedDelivery().isBefore(LocalDate.now())
-                                && order.getReceivedDate() == null;
+        // Create Request -> PurchaseOrder Entity
 
-                return PurchaseOrderDTO.builder()
-                                .id(order.getId())
-                                .poNumber(order.getPoNumber())
-                                .referenceNo(order.getReferenceNo())
+        @Mapping(target = "id", ignore = true)
+        @Mapping(target = "poNumber", ignore = true)
+        @Mapping(target = "status", ignore = true)
+        @Mapping(target = "receivedDate", ignore = true)
+        @Mapping(target = "sentToSupplierAt", ignore = true)
+        @Mapping(target = "receiptConfirmationSentAt", ignore = true)
+        @Mapping(target = "createdAt", ignore = true)
+        @Mapping(target = "updatedAt", ignore = true)
 
-                                .supplierId(order.getSupplier() != null ? order.getSupplier().getId() : null)
-                                .supplierName(order.getSupplier() != null ? order.getSupplier().getName() : null)
+        @Mapping(target = "supplier", source = "supplier")
+        @Mapping(target = "branch", source = "branch")
+        @Mapping(target = "currency", source = "currency")
 
-                                .branchId(order.getBranch() != null ? order.getBranch().getId() : null)
-                                .branchName(order.getBranch() != null ? order.getBranch().getName() : null)
+        @Mapping(target = "paymentTermDays", source = "request.paymentTermDays")
 
-                                // null-safe — currency may be null on old records saved before
-                                // the currency column was added
-                                .currency(order.getCurrency() != null
-                                                ? currencyMapper.toDTO(order.getCurrency())
-                                                : null)
+        @Mapping(target = "items", ignore = true)
+        @Mapping(target = "purchaseInvoices", ignore = true)
+        PurchaseOrder toEntity(
+                CreatePurchaseOrderRequest request,
+                Supplier supplier,
+                Branch branch,
+                Currency currency,
+                List<PurchaseOrderItem> items
+        );
 
-                                .status(order.getStatus() != null ? order.getStatus().name() : null)
 
-                                .orderDate(order.getOrderDate())
-                                .expectedDelivery(order.getExpectedDelivery())
-                                .receivedDate(order.getReceivedDate())
-                                .paymentDueDate(order.getPaymentDueDate())
-
-                                .subtotal(order.getSubtotal())
-                                .discount(order.getDiscount())
-                                .tax(order.getTax())
-                                .shippingCost(order.getShippingCost())
-                                .totalAmount(order.getTotalAmount())
-
-                                .paymentTermDays(order.getPaymentTermDays())
-                                .carrierId(order.getCarrierId())
-                                .trackingNo(order.getTrackingNo())
-                                .notes(order.getNotes())
-
-                                .fullyReceived(fullyReceived)
-                                .overdue(overdue)
-
-                                .sentToSupplierAt(order.getSentToSupplierAt())
-                                .receiptConfirmationSentAt(order.getReceiptConfirmationSentAt())
-                                .createdAt(order.getCreatedAt())
-
-                                .items(order.getItems() == null
-                                                ? List.of()
-                                                : order.getItems().stream()
-                                                                .map(this::toItemDTO)
-                                                                .toList())
-
-                                .invoices(order.getPurchaseInvoices() == null
-                                                ? List.of()
-                                                : order.getPurchaseInvoices().stream()
-                                                                .map(invoice -> PurchaseInvoiceSummaryDTO.builder()
-                                                                                .id(invoice.getId())
-                                                                                .invoiceNumber(invoice
-                                                                                                .getInvoiceNumber())
-                                                                                .status(invoice.getStatus().name())
-                                                                                .build())
-                                                                .toList())
-                                .build();
-        }
-
-        // ── Request → Entity ──────────────────────────────────────────────────
-
-        public PurchaseOrder toEntity(
-                        CreatePurchaseOrderRequest req,
-                        Supplier supplier,
-                        Branch branch,
-                        Currency currency, // resolved by service — never null here
-                        List<PurchaseOrderItem> items) {
-
-                PurchaseOrder po = PurchaseOrder.builder()
-                                .supplier(supplier)
-                                .branch(branch)
-                                .currency(currency)
-                                .orderDate(req.getOrderDate())
-                                .expectedDelivery(req.getExpectedDelivery())
-                                .referenceNo(req.getReferenceNo())
-                                .paymentTermDays(req.getPaymentTermDays())
-                                .discount(orZero(req.getDiscount()))
-                                .tax(orZero(req.getTax()))
-                                .shippingCost(orZero(req.getShippingCost()))
-                                .subtotal(orZero(req.getSubtotal()))
-                                .totalAmount(orZero(req.getTotalAmount()))
-                                .carrierId(req.getCarrierId())
-                                .trackingNo(req.getTrackingNo())
-                                .notes(req.getNotes())
-                                .build();
-
-                if (items != null) {
-                        items.forEach(it -> it.setPurchaseOrder(po));
-                        po.setItems(items);
+        @AfterMapping
+        default void attachItems(
+                @MappingTarget PurchaseOrder order,
+                List<PurchaseOrderItem> items
+        ) {
+                if (items == null) {
+                        order.setItems(List.of());
+                        return;
                 }
 
-                return po;
+                items.forEach(item -> item.setPurchaseOrder(order));
+                order.setItems(items);
         }
 
-        // ── Item request → entity ─────────────────────────────────────────────
 
-        public PurchaseOrderItem toItemEntity(
-                        PurchaseOrderItemRequest req,
-                        Product product,
-                        ProductVariant variant) {
+        // Create Item Request -> Item Entity
 
-                BigDecimal discPct = req.getDiscountPct() != null
-                                ? req.getDiscountPct()
-                                : BigDecimal.ZERO;
+        @Mapping(target = "id", ignore = true)
+        @Mapping(target = "purchaseOrder", ignore = true)
+        @Mapping(target = "product", source = "product")
+        @Mapping(target = "variant", source = "variant")
+        @Mapping(target = "receivedQuantity", constant = "0")
+        @Mapping(
+                target = "remainingQuantity",
+                source = "request.requestedQuantity"
+        )
+        @Mapping(
+                target = "discountPct",
+                expression = "java(orZero(request.getDiscountPct()))"
+        )
+        @Mapping(
+                target = "totalCost",
+                expression = "java(calculateLineTotal(request))"
+        )
+        PurchaseOrderItem toItemEntity(
+                PurchaseOrderItemRequest request,
+                Product product,
+                ProductVariant variant
+        );
 
-                BigDecimal base = req.getUnitCost()
-                                .multiply(BigDecimal.valueOf(req.getRequestedQuantity()));
 
-                BigDecimal total = base.subtract(
-                                base.multiply(discPct).divide(BigDecimal.valueOf(100)));
+        // Helpers
 
-                return PurchaseOrderItem.builder()
-                                .product(product)
-                                .variant(variant)
-                                .requestedQuantity(req.getRequestedQuantity())
-                                .receivedQuantity(0)
-                                .remainingQuantity(req.getRequestedQuantity())
-                                .unitCost(req.getUnitCost())
-                                .discountPct(discPct)
-                                .totalCost(total)
-                                .note(req.getNote())
-                                .build();
+        default List<PurchaseOrderItemDTO> mapItems(
+                List<PurchaseOrderItem> items
+        ) {
+                if (items == null) {
+                        return List.of();
+                }
+
+                return items.stream()
+                        .map(this::toItemDTO)
+                        .toList();
         }
 
-        // ── Item entity → DTO ─────────────────────────────────────────────────
 
-        public PurchaseOrderItemDTO toItemDTO(PurchaseOrderItem item) {
-                return PurchaseOrderItemDTO.builder()
-                                .id(item.getId())
-                                .productId(item.getProduct() != null ? item.getProduct().getId() : null)
-                                .productName(item.getProduct() != null ? item.getProduct().getName() : null)
-                                .variantId(item.getVariant() != null ? item.getVariant().getId() : null)
-                                .variantName(item.getVariant() != null ? item.getVariant().getName() : null)
-                                .requestedQuantity(item.getRequestedQuantity())
-                                .receivedQuantity(item.getReceivedQuantity())
-                                .remainingQuantity(item.getRemainingQuantity())
-                                .unitCost(item.getUnitCost())
-                                .discountPct(item.getDiscountPct())
-                                .totalCost(item.getTotalCost())
-                                .note(item.getNote())
-                                .fullyReceived(item.isFullyReceived())
-                                .build();
+        default List<PurchaseInvoiceSummaryDTO> mapInvoices(
+                PurchaseOrder order
+        ) {
+                if (order.getPurchaseInvoices() == null) {
+                        return List.of();
+                }
+
+                return order.getPurchaseInvoices().stream()
+                        .map(invoice -> PurchaseInvoiceSummaryDTO.builder()
+                                .id(invoice.getId())
+                                .invoiceNumber(invoice.getInvoiceNumber())
+                                .status(
+                                        invoice.getStatus() == null
+                                                ? null
+                                                : invoice.getStatus().name()
+                                )
+                                .build())
+                        .toList();
         }
 
-        // ── Util ──────────────────────────────────────────────────────────────
 
-        private BigDecimal orZero(BigDecimal v) {
-                return v != null ? v : BigDecimal.ZERO;
+        default boolean isFullyReceived(PurchaseOrder order) {
+                return order.getItems() != null
+                        && !order.getItems().isEmpty()
+                        && order.getItems().stream()
+                        .allMatch(PurchaseOrderItem::isFullyReceived);
+        }
+
+
+        default boolean isOverdue(PurchaseOrder order) {
+
+                if (order.getExpectedDelivery() == null ||
+                        order.getExpectedDelivery().isAfter(LocalDate.now()) ||
+                        order.getReceivedDate() != null ||
+                        order.getStatus() == null) {
+                        return false;
+                }
+
+                return order.getStatus() == PurchaseOrderStatus.PENDING
+                        || order.getStatus() == PurchaseOrderStatus.APPROVED
+                        || order.getStatus() == PurchaseOrderStatus.PARTIALLY_RECEIVED;
+        }
+
+        default BigDecimal orZero(BigDecimal value) {
+                return value == null ? BigDecimal.ZERO : value;
+        }
+
+
+        default BigDecimal calculateLineTotal(
+                PurchaseOrderItemRequest request
+        ) {
+                BigDecimal quantity = BigDecimal.valueOf(
+                        request.getRequestedQuantity()
+                );
+
+                BigDecimal base = request.getUnitCost().multiply(quantity);
+
+                BigDecimal discount = orZero(request.getDiscountPct());
+
+                return base.multiply(
+                        BigDecimal.ONE.subtract(
+                                discount.divide(BigDecimal.valueOf(100))
+                        )
+                );
         }
 }
