@@ -1,5 +1,9 @@
 package com.sh.sh.pos.system.configuration;
 
+import com.sh.sh.pos.system.goodreceipt.model.GoodsReceipt;
+import com.sh.sh.pos.system.goodreceipt.repository.GoodsReceiptRepository;
+import com.sh.sh.pos.system.goodreceipt.service.GoodsReceiptPdfService;
+import com.sh.sh.pos.system.notification.email.EmailQueuePublisher;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
@@ -25,19 +29,21 @@ import lombok.extern.slf4j.Slf4j;
 public class EmailWorker {
 
     private final RedisTemplate<String, EmailDTO> redisTemplate;
-    private final JavaMailSender                  mailSender;
-    private final DynamicMailSender               dynamicMailSender;
-    private final StoreMailConfigRepository       mailConfigRepository;
-    private final PurchaseOrderRepository         purchaseOrderRepository;
-    private final PurchaseOrderPdfService         pdfService;
+    private final JavaMailSender mailSender;
+    private final DynamicMailSender dynamicMailSender;
+    private final StoreMailConfigRepository mailConfigRepository;
+    private final PurchaseOrderRepository purchaseOrderRepository;
+    private final PurchaseOrderPdfService pdfService;
+    private final GoodsReceiptPdfService goodsReceiptPdfService;
+    private final GoodsReceiptRepository goodsReceiptRepository;
 
-    @Value("${app.mail.from:noreply@example.com}")
+    @Value("${spring.mail.username}")
     private String fromEmail;
 
     @Value("${app.mail.from-name:SH-POS System}")
     private String fromName;
 
-    private static final String EMAIL_QUEUE = "email-queue";
+    private static final String EMAIL_QUEUE = EmailQueuePublisher.EMAIL_QUEUE;
     private static final String EMAIL_QUEUE_FAILED = "email-queue-failed";
 
     public EmailWorker(
@@ -46,13 +52,18 @@ public class EmailWorker {
             DynamicMailSender dynamicMailSender,
             StoreMailConfigRepository mailConfigRepository,
             PurchaseOrderRepository purchaseOrderRepository,
-            PurchaseOrderPdfService pdfService) {
-        this.redisTemplate           = redisTemplate;
-        this.mailSender              = mailSender;
-        this.dynamicMailSender       = dynamicMailSender;
-        this.mailConfigRepository    = mailConfigRepository;
+            PurchaseOrderPdfService pdfService,
+            GoodsReceiptRepository goodsReceiptRepository,
+            GoodsReceiptPdfService goodsReceiptPdfService
+            ) {
+        this.redisTemplate = redisTemplate;
+        this.mailSender = mailSender;
+        this.dynamicMailSender = dynamicMailSender;
+        this.mailConfigRepository = mailConfigRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
-        this.pdfService              = pdfService;
+        this.pdfService = pdfService;
+        this.goodsReceiptRepository = goodsReceiptRepository;
+        this.goodsReceiptPdfService = goodsReceiptPdfService;
     }
 
     // ── Consumer ──────────────────────────────────────────────────────────────
@@ -107,6 +118,50 @@ public class EmailWorker {
     // ── PDF generation ─────────────────────────────────────────────────────────
 
     private PdfResult generatePdfIfNeeded(EmailDTO dto) {
+
+        // 1. Generate Goods Receipt PDF first
+        if (dto.getGoodsReceiptId() != null) {
+            try {
+                GoodsReceipt goodsReceipt = goodsReceiptRepository
+                        .findWithItemsById(dto.getGoodsReceiptId())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Goods receipt not found: "
+                                        + dto.getGoodsReceiptId()
+                        ));
+
+                byte[] bytes = goodsReceiptPdfService.generatePdf(goodsReceipt);
+
+                if (bytes == null || bytes.length == 0) {
+                    log.error(
+                            "Goods Receipt PDF generation returned empty: id={}",
+                            dto.getGoodsReceiptId()
+                    );
+                    return PdfResult.empty();
+                }
+
+                String name = "GRN-"
+                        + goodsReceipt.getGrnNumber()
+                        + ".pdf";
+
+                log.info(
+                        "Goods Receipt PDF generated: grnNumber={}, bytes={}",
+                        goodsReceipt.getGrnNumber(),
+                        bytes.length
+                );
+
+                return new PdfResult(bytes, name);
+
+            } catch (Exception e) {
+                log.error(
+                        "Goods Receipt PDF generation failed: id={}",
+                        dto.getGoodsReceiptId(),
+                        e
+                );
+                return PdfResult.empty();
+            }
+        }
+
+        // 2. Generate Purchase Order PDF
         if (dto.getPurchaseOrderId() == null) {
             return PdfResult.empty();
         }
@@ -117,18 +172,29 @@ public class EmailWorker {
                     .orElse(null);
 
             if (order == null) {
-                log.error("❌ PO not found: id={}", dto.getPurchaseOrderId());
+                log.error(
+                        "Purchase Order not found: id={}",
+                        dto.getPurchaseOrderId()
+                );
                 return PdfResult.empty();
             }
 
-            log.info("✅ PO loaded → poNumber={} items={}",
+            log.info(
+                    "Purchase Order loaded: poNumber={}, items={}",
                     order.getPoNumber(),
-                    order.getItems() != null ? order.getItems().size() : 0);
+                    order.getItems() != null
+                            ? order.getItems().size()
+                            : 0
+            );
 
             return buildPdfResult(order);
 
         } catch (Exception e) {
-            log.error("❌ PDF generation failed: {}", e.getMessage(), e);
+            log.error(
+                    "Purchase Order PDF generation failed: id={}",
+                    dto.getPurchaseOrderId(),
+                    e
+            );
             return PdfResult.empty();
         }
     }
@@ -224,8 +290,8 @@ public class EmailWorker {
         }
 
         try {
-            MimeMessage       message = mailSender.createMimeMessage();
-            MimeMessageHelper helper  = new MimeMessageHelper(message, true, "UTF-8");
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(fromEmail, fromName);
             helper.setTo(dto.getTo());

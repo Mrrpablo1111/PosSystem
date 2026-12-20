@@ -20,6 +20,8 @@ public class EmailDTO implements Serializable{
 
     private Long purchaseOrderId;
 
+    private Long goodsReceiptId;
+
 
     public EmailDTO(String to, String subject, String body) {
         this.to      = to;
@@ -27,5 +29,6 @@ public class EmailDTO implements Serializable{
         this.body    = body;
         this.storeId         = null;
         this.purchaseOrderId = null;
+        this.goodsReceiptId = null;
     }
 }

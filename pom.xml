@@ -15,6 +15,13 @@
 	<name>sh-pos-system</name>
 	<description>pos system</description>
 	<url />
+	<repositories>
+		<repository>
+			<id>itext</id>
+			<name>iText Repository - releases</name>
+			<url>https://repo.itextsupport.com/releases</url>
+		</repository>
+	</repositories>
 	<licenses>
 		<license />
 	</licenses>
@@ -29,6 +36,7 @@
 	</scm>
 	<properties>
 		<java.version>25</java.version>
+		<itext.licensekey.version>4.2.9</itext.licensekey.version>
 		<sonar.host.url>http://localhost:9000</sonar.host.url>
 		<sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
         <kotlin.version>2.2.20</kotlin.version>
@@ -128,6 +136,12 @@
 			<artifactId>io</artifactId>
 			<version>7.2.5</version>
 		</dependency>
+		<dependency>
+			<groupId>org.apache.xmlgraphics</groupId>
+			<artifactId>fop</artifactId>
+			<version>2.12</version>
+		</dependency>
+
 		<dependency>
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>

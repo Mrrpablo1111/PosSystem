@@ -7,6 +7,8 @@ import com.sh.sh.pos.system.domain.MovementType;
 import com.sh.sh.pos.system.exception.UserException;
 import com.sh.sh.pos.system.exception.inventoryexception.InventoryValidationException;
 import com.sh.sh.pos.system.inventory.service.InventoryTransactionService;
+import com.sh.sh.pos.system.inventory.service.event.GoodsReceiptCompletedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -64,6 +66,7 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     private final UserRepository userRepository;
     private final GoodsReceiptMapper mapper;
     private final GoodsReceiptValidator validator;
+    private final ApplicationEventPublisher eventPublisher;
 
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -174,7 +177,7 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     public GoodsReceiptDTO startReceiving(Long id) {
         GoodsReceipt grn = findGoodsReceiptOrThrow(id);
         validator.validateCanStartReceiving(grn);
-        grn.setStatus(GoodsReceiptStatus. RECEIVED);
+        grn.setStatus(GoodsReceiptStatus.RECEIVED);
         return mapper.toDto(goodsReceiptRepository.save(grn));
     }
 
@@ -214,8 +217,19 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
 
         // 5. Mark GRN completed
         grn.setStatus(GoodsReceiptStatus.COMPLETED);
+        GoodsReceipt saved = goodsReceiptRepository.save(grn);
 
-        return mapper.toDto(goodsReceiptRepository.save(grn));
+        // Publish event after successful completion.
+        // Listener will execute after the transaction commits.
+        eventPublisher.publishEvent(
+                new GoodsReceiptCompletedEvent(
+                        saved.getId(),
+                        saved.getPurchaseOrder().getId(),
+                        saved.getBranch().getId()
+                )
+        );
+
+        return mapper.toDto(saved);
     }
 
     @Override
@@ -317,6 +331,7 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
 
         purchaseOrderItemRepository.save(poItem);
     }
+
     private void updatePurchaseOrderStatus(PurchaseOrder po) {
         boolean allReceived = po.getItems().stream()
                 .allMatch(i -> nz(i.getRemainingQuantity()) == 0);
@@ -480,11 +495,18 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
      * jobs).
      */
     private User currentUserOrNull() {
-        Authentication authentication = SecurityContextHolder .getContext() .getAuthentication();
-        if (authentication == null) { return null; } 
-        if (!authentication.isAuthenticated()) { return null; }
-       String username = authentication.getName(); if (username == null || username.isBlank() || "anonymousUser".equals(username)) { return null; }
-       return userRepository .findByEmail(username) .orElse(null);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return null;
+        }
+        if (!authentication.isAuthenticated()) {
+            return null;
+        }
+        String username = authentication.getName();
+        if (username == null || username.isBlank() || "anonymousUser".equals(username)) {
+            return null;
+        }
+        return userRepository.findByEmail(username).orElse(null);
     }
 
     private static int nz(Integer v) {

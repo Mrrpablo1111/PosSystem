@@ -2,7 +2,12 @@ package com.sh.sh.pos.system.goodreceipt.controller;
 
 import java.util.List;
 
+import com.sh.sh.pos.system.goodreceipt.service.pdf.language.PdfLanguage;
+import com.sh.sh.pos.system.goodreceipt.repository.GoodsReceiptRepository;
+import com.sh.sh.pos.system.goodreceipt.service.GoodsReceiptPdfService;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -32,7 +37,8 @@ import lombok.RequiredArgsConstructor;
 public class GoodsReceiptController {
 
     private final GoodsReceiptService goodsReceiptService;
-
+    private final GoodsReceiptRepository goodsReceiptRepository;
+    private final GoodsReceiptPdfService goodsReceiptPdfService;
     // ── Reads ─────────────────────────────────────────────────────────────
 
     @GetMapping
@@ -50,6 +56,19 @@ public class GoodsReceiptController {
     public ResponseEntity<ApiResponse<GoodsReceiptDTO>> getById(@PathVariable Long id) {
         return ResponseEntity.ok(
             ApiResponse.success("Goods receipt fetched", goodsReceiptService.getGoodsReceiptById(id)));
+    }
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> downloadPdf(@PathVariable Long id, @RequestParam(defaultValue = "KHMER_ENGLISH")PdfLanguage language) {
+
+        byte[] pdf = goodsReceiptPdfService.generatePdfById(id, language);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"GRN-" + id + ".pdf\""
+                )
+                .body(pdf);
     }
 
     @GetMapping("/dashboard")
