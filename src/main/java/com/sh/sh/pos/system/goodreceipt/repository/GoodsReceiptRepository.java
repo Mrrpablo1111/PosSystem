@@ -26,7 +26,21 @@ public interface GoodsReceiptRepository extends JpaRepository<GoodsReceipt, Long
 
     boolean existsByGrnNumber(String grnNumber);
 
-    @EntityGraph(attributePaths = {"items", "supplier", "warehouse", "branch", "purchaseOrder"})
+    @EntityGraph(attributePaths = {
+            "items",
+            "items.product",
+            "items.productVariant",
+
+            "supplier",
+            "warehouse",
+
+            "branch",
+            "branch.store",
+
+            "purchaseOrder",
+            "purchaseOrder.currency",
+
+            "receivedBy"})
     Optional<GoodsReceipt> findWithItemsById(Long id);
 
     List<GoodsReceipt> findByPurchaseOrderIdOrderByCreatedAtDesc(Long purchaseOrderId);
@@ -44,72 +58,72 @@ public interface GoodsReceiptRepository extends JpaRepository<GoodsReceipt, Long
     long countByStatusIn(@Param("statuses") Collection<GoodsReceiptStatus> statuses);
 
     @Query("""
-        SELECT COALESCE(SUM(i.damagedQuantity), 0)
-        FROM GoodsReceiptItem i
-        WHERE i.goodsReceipt.status = 'COMPLETED'
-        """)
+            SELECT COALESCE(SUM(i.damagedQuantity), 0)
+            FROM GoodsReceiptItem i
+            WHERE i.goodsReceipt.status = 'COMPLETED'
+            """)
     long sumDamagedItems();
 
     // ── Dashboard lists ───────────────────────────────────────────────────
 
     @Query("""
-        SELECT new com.sh.sh.pos.system.goodreceipt.dto.RecentGoodsReceiptDTO(
-            g.id, g.grnNumber, g.purchaseOrder.poNumber, g.supplier.name,
-            CAST(g.status AS string), g.receivedDate,
-            COALESCE(SUM(i.receivedQuantity), 0))
-        FROM GoodsReceipt g LEFT JOIN g.items i
-        GROUP BY g.id, g.grnNumber, g.purchaseOrder.poNumber, g.supplier.name, g.status, g.receivedDate, g.createdAt
-        ORDER BY g.createdAt DESC
-        """)
+            SELECT new com.sh.sh.pos.system.goodreceipt.dto.RecentGoodsReceiptDTO(
+                g.id, g.grnNumber, g.purchaseOrder.poNumber, g.supplier.name,
+                CAST(g.status AS string), g.receivedDate,
+                COALESCE(SUM(i.receivedQuantity), 0))
+            FROM GoodsReceipt g LEFT JOIN g.items i
+            GROUP BY g.id, g.grnNumber, g.purchaseOrder.poNumber, g.supplier.name, g.status, g.receivedDate, g.createdAt
+            ORDER BY g.createdAt DESC
+            """)
     List<RecentGoodsReceiptDTO> findRecentReceipts(Pageable pageable);
 
     @Query("""
-        SELECT new com.sh.sh.pos.system.goodreceipt.dto.TopSupplierDTO(
-            g.supplier.id, g.supplier.name, COUNT(DISTINCT g.id),
-            COALESCE(SUM(i.receivedQuantity), 0))
-        FROM GoodsReceipt g LEFT JOIN g.items i
-        WHERE g.status = 'COMPLETED'
-        GROUP BY g.supplier.id, g.supplier.name
-        ORDER BY COUNT(DISTINCT g.id) DESC
-        """)
+            SELECT new com.sh.sh.pos.system.goodreceipt.dto.TopSupplierDTO(
+                g.supplier.id, g.supplier.name, COUNT(DISTINCT g.id),
+                COALESCE(SUM(i.receivedQuantity), 0))
+            FROM GoodsReceipt g LEFT JOIN g.items i
+            WHERE g.status = 'COMPLETED'
+            GROUP BY g.supplier.id, g.supplier.name
+            ORDER BY COUNT(DISTINCT g.id) DESC
+            """)
     List<TopSupplierDTO> findTopSuppliers(Pageable pageable);
 
     /**
      * ADAPT: PO status literals must match your PurchaseOrderStatus enum names.
      */
     @Query("""
-    SELECT new com.sh.sh.pos.system.goodreceipt.dto.PendingPurchaseOrderDTO(
-        po.id,
-        po.poNumber,
-        po.supplier.name,
-        CAST(po.status AS string),
-        po.orderDate,
-        po.expectedDelivery,
-        COALESCE(SUM(poi.remainingQuantity), 0)
-    )
-    FROM PurchaseOrder po
-    JOIN po.items poi
-    WHERE po.status IN ('APPROVED', 'SENT', 'PARTIALLY_RECEIVED')
-    GROUP BY
-        po.id,
-        po.poNumber,
-        po.supplier.name,
-        po.status,
-        po.orderDate,
-        po.expectedDelivery
-    HAVING SUM(poi.remainingQuantity) > 0
-    ORDER BY po.orderDate ASC
-    """)
+            SELECT new com.sh.sh.pos.system.goodreceipt.dto.PendingPurchaseOrderDTO(
+                po.id,
+                po.poNumber,
+                po.supplier.name,
+                CAST(po.status AS string),
+                po.orderDate,
+                po.expectedDelivery,
+                COALESCE(SUM(poi.remainingQuantity), 0)
+            )
+            FROM PurchaseOrder po
+            JOIN po.items poi
+            WHERE po.status IN ('APPROVED', 'SENT', 'PARTIALLY_RECEIVED')
+            GROUP BY
+                po.id,
+                po.poNumber,
+                po.supplier.name,
+                po.status,
+                po.orderDate,
+                po.expectedDelivery
+            HAVING SUM(poi.remainingQuantity) > 0
+            ORDER BY po.orderDate ASC
+            """)
     List<PendingPurchaseOrderDTO> findPendingPurchaseOrders(Pageable pageable);
 
     @Query("""
-        SELECT new com.sh.sh.pos.system.goodreceipt.dto.MonthlyReceivingTrendDTO(
-            YEAR(g.receivedDate), MONTH(g.receivedDate),
-            COUNT(DISTINCT g.id), COALESCE(SUM(i.receivedQuantity), 0))
-        FROM GoodsReceipt g LEFT JOIN g.items i
-        WHERE g.status = 'COMPLETED' AND g.receivedDate >= :from
-        GROUP BY YEAR(g.receivedDate), MONTH(g.receivedDate)
-        ORDER BY YEAR(g.receivedDate), MONTH(g.receivedDate)
-        """)
+            SELECT new com.sh.sh.pos.system.goodreceipt.dto.MonthlyReceivingTrendDTO(
+                YEAR(g.receivedDate), MONTH(g.receivedDate),
+                COUNT(DISTINCT g.id), COALESCE(SUM(i.receivedQuantity), 0))
+            FROM GoodsReceipt g LEFT JOIN g.items i
+            WHERE g.status = 'COMPLETED' AND g.receivedDate >= :from
+            GROUP BY YEAR(g.receivedDate), MONTH(g.receivedDate)
+            ORDER BY YEAR(g.receivedDate), MONTH(g.receivedDate)
+            """)
     List<MonthlyReceivingTrendDTO> findMonthlyTrend(@Param("from") LocalDate from);
 }
