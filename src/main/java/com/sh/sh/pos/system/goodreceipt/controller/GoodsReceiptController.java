@@ -37,7 +37,6 @@ import lombok.RequiredArgsConstructor;
 public class GoodsReceiptController {
 
     private final GoodsReceiptService goodsReceiptService;
-    private final GoodsReceiptRepository goodsReceiptRepository;
     private final GoodsReceiptPdfService goodsReceiptPdfService;
     // ── Reads ─────────────────────────────────────────────────────────────
 

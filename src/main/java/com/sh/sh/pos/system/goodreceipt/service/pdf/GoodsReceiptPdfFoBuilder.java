@@ -511,40 +511,6 @@ public class GoodsReceiptPdfFoBuilder {
         );
     }
 
-    private String signatureCell(String label) {
-
-        return """
-                <fo:table-cell
-                    padding="8pt"
-                    display-align="after">
-
-                    <fo:block
-                        font-family="%s"
-                        font-size="8pt"
-                        space-before="30pt"
-                        border-bottom="0.6pt solid %s"
-                        space-after="5pt">
-                        &#160;
-                    </fo:block>
-
-                    <fo:block
-                        font-family="%s"
-                        font-weight="bold"
-                        font-size="8pt"
-                        color="%s"
-                        text-align="center">
-                        %s
-                    </fo:block>
-
-                </fo:table-cell>
-                """.formatted(
-                FONT,
-                DARK_GRAY,
-                FONT,
-                BLACK,
-                escape(label)
-        );
-    }
 
     private String value(String text) {
 
