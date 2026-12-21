@@ -169,7 +169,7 @@ public class GoodsReceiptPdfServiceImpl implements GoodsReceiptPdfService {
                 log.error("Failed to save debug XSL-FO file", e);
             }
 
-// 6. Render PDF.
+            // 6. Render PDF.
             byte[] pdfBytes = fopPdfRenderer.render(foContent);
 
             validatePdfOutput(pdfBytes);
@@ -229,10 +229,7 @@ public class GoodsReceiptPdfServiceImpl implements GoodsReceiptPdfService {
 
         String footer = buildFooter(labels, generatedAt);
 
-        String completionStamp = buildCompletionStamp(
-                receipt,
-                labels
-        );
+
 
         String supplierAndMeta =
                 foBuilder.buildSupplierAndMeta(receipt, labels);
@@ -306,7 +303,6 @@ public class GoodsReceiptPdfServiceImpl implements GoodsReceiptPdfService {
 
         append(xml, title);
         append(xml, statusBadge);
-        append(xml, completionStamp);
         append(xml, supplierAndMeta);
         append(xml, deliveryInfo);
         append(xml, itemsFo);

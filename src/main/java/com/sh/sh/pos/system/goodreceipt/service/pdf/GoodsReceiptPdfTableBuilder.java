@@ -18,15 +18,15 @@ public class GoodsReceiptPdfTableBuilder {
     private static final String EMPTY = "-";
 
     // Document colors
-    private static final String NAVY = "#17365D";
+    private static final String GRAY = "#7A7A7A";
     private static final String BLACK = "#202B3C";
     private static final String DARK_GRAY = "#526174";
     private static final String LIGHT_GRAY = "#D9E1EA";
     private static final String ROW_ALT = "#F3F6FA";
     private static final String WHITE = "#FFFFFF";
     private static final String GREEN = "#15803D";
-    private static final String TOTAL_BG = "#EAF0F7";
-    private static final String GRAND_BG = "#17365D";
+    private static final String TOTAL_BG = "#E4E4E5";
+    private static final String GRAND_BG = "#3C3C3C";
 
     // 11 columns = exactly 100%
     private static final String[] COLUMN_WIDTHS = {
@@ -541,7 +541,7 @@ public class GoodsReceiptPdfTableBuilder {
 
                 </fo:table-cell>
                 """.formatted(
-                NAVY,
+                GRAY,
                 WHITE,
                 FONT,
                 WHITE,
