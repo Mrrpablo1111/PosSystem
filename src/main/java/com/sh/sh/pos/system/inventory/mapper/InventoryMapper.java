@@ -1,23 +1,25 @@
+
 package com.sh.sh.pos.system.inventory.mapper;
+
+import java.util.List;
 
 import com.sh.sh.pos.system.branch.model.Branch;
 import com.sh.sh.pos.system.inventory.dto.request.InventoryCreateRequest;
 import com.sh.sh.pos.system.inventory.dto.response.InventoryDTO;
 import com.sh.sh.pos.system.inventory.model.Inventory;
-import com.sh.sh.pos.system.product.mapper.ProductMapper;
 import com.sh.sh.pos.system.product.model.Product;
 import com.sh.sh.pos.system.product.model.ProductVariant;
 import com.sh.sh.pos.system.warehouse.model.Warehouse;
+
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
-@Mapper(
-        componentModel = "spring",
-        uses = {ProductMapper.class}
-
-)
+@Mapper(componentModel = "spring")
 public interface InventoryMapper {
 
+    /*
+     * Create Request -> Inventory Entity
+     */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "branch", source = "branch")
     @Mapping(target = "product", source = "product")
@@ -28,6 +30,7 @@ public interface InventoryMapper {
     @Mapping(target = "reorderLevel", source = "request.reorderLevel")
     @Mapping(target = "lowStockAlert", source = "request.lowStockAlert")
     @Mapping(target = "lastUpdate", ignore = true)
+    @Mapping(target = "version", ignore = true)
     Inventory toEntity(
             InventoryCreateRequest request,
             Branch branch,
@@ -36,6 +39,9 @@ public interface InventoryMapper {
             ProductVariant variant
     );
 
+    /*
+     * Inventory Entity -> Response DTO
+     */
     @Mapping(target = "branchId", source = "branch.id")
     @Mapping(target = "branchName", source = "branch.name")
     @Mapping(target = "productId", source = "product.id")
@@ -54,7 +60,5 @@ public interface InventoryMapper {
     )
     InventoryDTO toDTO(Inventory inventory);
 
-    java.util.List<InventoryDTO> toDTOList(
-            java.util.List<Inventory> inventories
-    );
+    List<InventoryDTO> toDTOList(List<Inventory> inventories);
 }

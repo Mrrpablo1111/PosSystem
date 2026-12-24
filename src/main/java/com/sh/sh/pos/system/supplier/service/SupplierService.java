@@ -14,9 +14,8 @@ public interface SupplierService {
 
     SupplierDTO getById(Long id);
 
-    List<SupplierDTO> getByStore(Long storeId);
 
-    
+    List<SupplierDTO> getAll();
     void inactive(Long id);
 
     void activate(Long id);

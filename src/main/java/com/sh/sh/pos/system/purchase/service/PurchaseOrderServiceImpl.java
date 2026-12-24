@@ -110,17 +110,28 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
                 Currency currency = resolveCurrency(req.getCurrencyId());
 
+
+
                 List<PurchaseOrderItem> items = req.getItems()
                         .stream()
                         .map(item -> toOrderItem(item, branch))
                         .toList();
+
+                int paymentTermDays = req.getPaymentTermDays() != null
+                        ? req.getPaymentTermDays()
+                        : 0;
+
+                LocalDate paymentDueDate = LocalDate.now()
+                        .plusDays(paymentTermDays);
+
 
                 PurchaseOrder order = mapper.toEntity(
                         req,
                         supplier,
                         branch,
                         currency,
-                        items
+                        items,
+                        paymentDueDate
                 );
 
                 // New purchase orders always start as DRAFT

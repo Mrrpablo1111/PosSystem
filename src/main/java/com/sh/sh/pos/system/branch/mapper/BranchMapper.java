@@ -3,9 +3,12 @@ package com.sh.sh.pos.system.branch.mapper;
 
 import com.sh.sh.pos.system.branch.dto.BranchDTO;
 import com.sh.sh.pos.system.branch.model.Branch;
+import com.sh.sh.pos.system.user.mapper.UserMapper;
 import org.mapstruct.*;
 
-@Mapper(componentModel = "spring")
+@Mapper(componentModel = "spring",
+		uses = UserMapper.class
+)
 public interface BranchMapper {
 
 	//Entity to Response

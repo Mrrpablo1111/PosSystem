@@ -1,0 +1,3 @@
+-- Store-scoped unique constraint already exists.
+-- uk_purchase_invoice_store_number
+-- (store_id, invoice_number)

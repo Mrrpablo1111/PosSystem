@@ -41,6 +41,10 @@ public class PurchaseInvoiceDTO {
     private BigDecimal tax;
     private BigDecimal totalAmount;
 
+    private LocalDate dueDate;
+    private BigDecimal shippingCost;
+    private String note;
+
     private BigDecimal paidAmount;
     private BigDecimal balanceAmount;
 

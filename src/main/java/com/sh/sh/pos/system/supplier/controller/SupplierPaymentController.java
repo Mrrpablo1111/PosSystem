@@ -1,15 +1,15 @@
+
 package com.sh.sh.pos.system.supplier.controller;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import com.sh.sh.pos.system.supplier.dto.SupplierPaymentDTO;
+import com.sh.sh.pos.system.supplier.dto.request.CreateSupplierPaymentRequest;
 import com.sh.sh.pos.system.supplier.service.SupplierPaymentService;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -21,10 +21,14 @@ public class SupplierPaymentController {
 
     @PostMapping
     public ResponseEntity<SupplierPaymentDTO> create(
-            @RequestBody SupplierPaymentDTO dto) {
+            @Valid @RequestBody CreateSupplierPaymentRequest request
+    ) {
 
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        supplierPaymentService.create(dto));
+        SupplierPaymentDTO response =
+                supplierPaymentService.create(request);
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(response);
     }
 }

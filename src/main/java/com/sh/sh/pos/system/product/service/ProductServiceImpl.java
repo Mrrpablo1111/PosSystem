@@ -632,7 +632,7 @@ public class ProductServiceImpl implements ProductService {
             return null;
         }
 
-        return supplierRepository.findByIdAndStoreId(supplierId, storeId)
+        return supplierRepository.findByIdAndStore_Id(supplierId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Supplier not found in this store."
                 ));

@@ -5,7 +5,10 @@ package com.sh.sh.pos.system.purchase.repository;
 import java.util.List;
 import java.util.Optional;
 
+import com.sh.sh.pos.system.domain.PurchaseInvoiceStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -27,12 +30,17 @@ public interface PurchaseOrderItemRepository extends JpaRepository<PurchaseOrder
     // ── Receiving / GRN support ───────────────────────────────────────────
 
     /** Lines still waiting for goods on one PO */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-        SELECT i FROM PurchaseOrderItem i
-        WHERE i.purchaseOrder.id = :purchaseOrderId
-          AND i.remainingQuantity > 0
-        """)
-    List<PurchaseOrderItem> findOutstandingByPurchaseOrder(@Param("purchaseOrderId") Long purchaseOrderId);
+    SELECT i
+    FROM PurchaseOrderItem i
+    WHERE i.id = :id
+      AND i.purchaseOrder.id = :purchaseOrderId
+    """)
+    Optional<PurchaseOrderItem> findByIdAndPurchaseOrderIdForUpdate(
+            @Param("id") Long id,
+            @Param("purchaseOrderId") Long purchaseOrderId
+    );
 
     /** True when every line on the PO is fully received —
      *  cheaper than loading the whole item list just to check status */
@@ -71,4 +79,18 @@ public interface PurchaseOrderItemRepository extends JpaRepository<PurchaseOrder
         """)
     long sumIncomingQuantity(@Param("productId") Long productId,
                              @Param("variantId") Long variantId);
+
+
+    @Query("""
+        SELECT COALESCE(SUM(i.quantity), 0)
+        FROM PurchaseInvoiceItem i
+        WHERE i.goodsReceiptItem.id = :goodsReceiptItemId
+          AND i.purchaseInvoice.status <> :cancelledStatus
+        """)
+    Long sumInvoicedQuantityByGoodsReceiptItem(
+            @Param("goodsReceiptItemId") Long goodsReceiptItemId,
+            @Param("cancelledStatus") PurchaseInvoiceStatus cancelledStatus
+    );
+
+
 }

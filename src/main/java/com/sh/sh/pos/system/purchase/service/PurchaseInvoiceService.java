@@ -3,19 +3,22 @@ package com.sh.sh.pos.system.purchase.service;
 import java.util.List;
 
 
+import com.sh.sh.pos.system.purchase.dto.PurchaseInvoiceCreateRequest;
 import com.sh.sh.pos.system.purchase.dto.PurchaseInvoiceDTO;
 
 public interface PurchaseInvoiceService {
 
-    /** Creates a draft purchase invoice from the given items. */
-    PurchaseInvoiceDTO create(PurchaseInvoiceDTO dto);
+    PurchaseInvoiceDTO create(PurchaseInvoiceCreateRequest request);
 
-    /** Posts a draft invoice: creates stock batches and records inbound stock movements. */
-    void post(Long invoiceId);
-
-    /** Returns a single invoice by id. */
     PurchaseInvoiceDTO getById(Long id);
 
-    /** Returns all purchase invoices. */
     List<PurchaseInvoiceDTO> getAll();
+
+    PurchaseInvoiceDTO approve(Long id);
+
+    PurchaseInvoiceDTO post(Long id);
+
+    PurchaseInvoiceDTO cancel(Long id);
+
+    List<PurchaseInvoiceDTO> getByPurchaseOrderId(Long purchaseOrderId);
 }

@@ -22,7 +22,7 @@ public interface UserMapper {
 	@Mapping(target = "storeId", source = "store.id")
 	@Mapping(target = "branchName", source = "branch.name")
 	@Mapping(target = "password", ignore = true)
-	@Mapping(target = "username", ignore = true)
+//	@Mapping(target = "username", ignore = true)
 	UserDTO toDTO(User user);
 
 	/**

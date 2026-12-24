@@ -91,7 +91,7 @@ public interface PurchaseOrderMapper {
         @Mapping(target = "currency", source = "currency")
 
         @Mapping(target = "paymentTermDays", source = "request.paymentTermDays")
-
+        @Mapping(target = "paymentDueDate", source = "paymentDueDate")
         @Mapping(target = "items", ignore = true)
         @Mapping(target = "purchaseInvoices", ignore = true)
         PurchaseOrder toEntity(
@@ -99,7 +99,8 @@ public interface PurchaseOrderMapper {
                 Supplier supplier,
                 Branch branch,
                 Currency currency,
-                List<PurchaseOrderItem> items
+                List<PurchaseOrderItem> items,
+                LocalDate paymentDueDate
         );
 
 

@@ -12,20 +12,7 @@ import com.sh.sh.pos.system.branch.model.Branch;
 import com.sh.sh.pos.system.store.model.Store;
 import com.sh.sh.pos.system.supplier.model.Supplier;
 
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -33,7 +20,15 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "purchase_invoices")
+@Table(
+        name = "purchase_invoices",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_purchase_invoice_store_number",
+                        columnNames = {"store_id", "invoice_number"}
+                )
+        }
+)
 @Getter
 @Setter
 @Builder
@@ -66,12 +61,23 @@ public class PurchaseInvoice {
     private Branch branch;
 
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     private PurchaseInvoiceStatus status;
 
     private BigDecimal subtotal;
     private BigDecimal discount;
     private BigDecimal tax;
     private BigDecimal totalAmount;
+
+    @Column(name = "due_date")
+    private LocalDate dueDate;
+
+    @Column(name = "shipping_cost", precision = 19, scale = 4)
+    @Builder.Default
+    private BigDecimal shippingCost = BigDecimal.ZERO;
+
+    @Column(name = "note", length = 1000)
+    private String note;
 
     private LocalDate invoiceDate;
 
@@ -91,10 +97,30 @@ public class PurchaseInvoice {
 
     @PrePersist
     public void onCreate() {
-        createdAt = LocalDateTime.now();
-        status = PurchaseInvoiceStatus.DRAFT;
-        paidAmount = BigDecimal.ZERO;
-        paymentStatus = PaymentStatus.UNPAID;
+
+        LocalDateTime now = LocalDateTime.now();
+
+        createdAt = now;
+        updatedAt = now;
+
+        if (status == null) {
+            status = PurchaseInvoiceStatus.DRAFT;
+        }
+
+        if (paidAmount == null) {
+            paidAmount = BigDecimal.ZERO;
+        }
+
+        if (paymentStatus == null) {
+            paymentStatus = PaymentStatus.UNPAID;
+        }
+
+        if (subtotal == null) subtotal = BigDecimal.ZERO;
+        if (discount == null) discount = BigDecimal.ZERO;
+        if (tax == null) tax = BigDecimal.ZERO;
+        if (shippingCost == null) shippingCost = BigDecimal.ZERO;
+        if (totalAmount == null) totalAmount = BigDecimal.ZERO;
+        if (balanceAmount == null) balanceAmount = totalAmount;
     }
 
     @PreUpdate

@@ -3,8 +3,12 @@ package com.sh.sh.pos.system.product.mapper;
 
 import com.sh.sh.pos.system.category.model.Category;
 import com.sh.sh.pos.system.product.dto.response.ProductDTO;
+import com.sh.sh.pos.system.product.dto.response.ProductOptionDTO;
+import com.sh.sh.pos.system.product.dto.response.ProductOptionValueDTO;
 import com.sh.sh.pos.system.product.dto.response.ProductSummaryDTO;
 import com.sh.sh.pos.system.product.model.Product;
+import com.sh.sh.pos.system.product.model.ProductOption;
+import com.sh.sh.pos.system.product.model.ProductOptionValue;
 import com.sh.sh.pos.system.store.model.Store;
 import com.sh.sh.pos.system.supplier.model.Supplier;
 import org.mapstruct.*;
@@ -69,6 +73,14 @@ public interface ProductMapper {
     void updateEntity(
             ProductDTO dto,
             @MappingTarget Product product
+    );
+
+    @Mapping(target = "productId", source = "product.id")
+    ProductOptionDTO toOptionDTO(ProductOption option);
+
+    @Mapping(target = "optionId", source = "option.id")
+    ProductOptionValueDTO toOptionValueDTO(
+            ProductOptionValue value
     );
 
 }

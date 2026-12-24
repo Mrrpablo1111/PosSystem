@@ -4,7 +4,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -29,6 +31,19 @@ public interface PurchaseOrderRepository
             Long storeId
     );
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+    SELECT po
+    FROM PurchaseOrder po
+    JOIN po.branch b
+    JOIN b.store s
+    WHERE po.id = :purchaseOrderId
+      AND s.id = :storeId
+""")
+    Optional<PurchaseOrder> findByIdAndStoreIdForUpdate(
+            @Param("purchaseOrderId") Long purchaseOrderId,
+            @Param("storeId") Long storeId
+    );
     Optional<PurchaseOrder> findByPoNumber(String poNumber);
 
     // ── Filter by supplier ────────────────────────────────────────────────

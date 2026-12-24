@@ -47,9 +47,9 @@ public class SupplierController {
         return supplierService.getById(id);
     }
 
-    @GetMapping("/store/{storeId}")
-    public List<SupplierDTO> getByStore(@PathVariable Long storeId) {
-        return supplierService.getByStore(storeId);
+    @GetMapping
+    public ResponseEntity<List<SupplierDTO>> getAll() {
+        return ResponseEntity.ok(supplierService.getAll());
     }
 
     @PutMapping("/{id}/inactive")

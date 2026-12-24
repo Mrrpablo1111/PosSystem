@@ -1,85 +1,45 @@
 package com.sh.sh.pos.system.purchase.mapper;
 
-import com.sh.sh.pos.system.domain.PurchaseInvoiceStatus;
-import com.sh.sh.pos.system.branch.model.Branch;
-import com.sh.sh.pos.system.purchase.model.PurchaseInvoiceItem;
-import com.sh.sh.pos.system.purchase.model.PurchaseInvoice;
-import com.sh.sh.pos.system.store.model.Store;
-import com.sh.sh.pos.system.supplier.model.Supplier;
-import com.sh.sh.pos.system.purchase.dto.PurchaseInvoiceItemDTO;
 import com.sh.sh.pos.system.purchase.dto.PurchaseInvoiceDTO;
+import com.sh.sh.pos.system.purchase.dto.PurchaseInvoiceItemDTO;
+import com.sh.sh.pos.system.purchase.model.PurchaseInvoice;
+import com.sh.sh.pos.system.purchase.model.PurchaseInvoiceItem;
 
-public class PurchaseInvoiceMapper {
-        private PurchaseInvoiceMapper() {
-        }
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.ReportingPolicy;
 
-        public static PurchaseInvoice toEntity(
-                        PurchaseInvoiceDTO dto,
-                        Store store,
-                        Supplier supplier,
-                        Branch branch) {
+@Mapper(
+        componentModel = "spring",
+        unmappedTargetPolicy = ReportingPolicy.ERROR
+)
+public interface PurchaseInvoiceMapper {
 
-                return PurchaseInvoice.builder()
-                                .store(store)
-                                .supplier(supplier)
-                                .branch(branch)
-                                .invoiceDate(dto.getInvoiceDate())
-                                .supplierInvoiceNo(dto.getSupplierInvoiceNo())
-                                .status(PurchaseInvoiceStatus.DRAFT)
-                                .discount(dto.getDiscount())
-                                .tax(dto.getTax())
-                                .build();
-        }
+        @Mapping(target = "id", ignore = true)
+        @Mapping(target = "invoiceNumber", ignore = true)
+        @Mapping(target = "purchaseOrder", ignore = true)
+        @Mapping(target = "store", ignore = true)
+        @Mapping(target = "supplier", ignore = true)
+        @Mapping(target = "branch", ignore = true)
+        @Mapping(target = "status", ignore = true)
+        @Mapping(target = "subtotal", ignore = true)
+        @Mapping(target = "totalAmount", ignore = true)
+        @Mapping(target = "paidAmount", ignore = true)
+        @Mapping(target = "balanceAmount", ignore = true)
+        @Mapping(target = "paymentStatus", ignore = true)
+        @Mapping(target = "items", ignore = true)
+        @Mapping(target = "createdAt", ignore = true)
+        @Mapping(target = "updatedAt", ignore = true)
+        PurchaseInvoice toEntity(PurchaseInvoiceDTO dto);
 
-        public static PurchaseInvoiceDTO toDTO(PurchaseInvoice invoice) {
-                Store store = invoice.getStore();
-                Supplier supplier = invoice.getSupplier();
-                Branch branch = invoice.getBranch();
-                return PurchaseInvoiceDTO.builder()
-                                .id(invoice.getId())
-                                .invoiceNumber(invoice.getInvoiceNumber())
-                                .storeId(store != null ? store.getId() : null)
-                                .supplierId(supplier != null ? supplier.getId() : null)
-                                .branchId(branch != null ? branch.getId() : null)
-                                .purchaseOrderId(
-                                                invoice.getPurchaseOrder() != null
-                                                                ? invoice.getPurchaseOrder().getId()
-                                                                : null)
-                                .supplierInvoiceNo(invoice.getSupplierInvoiceNo())
-                                .purchaseOrderNumber(
-                                                invoice.getPurchaseOrder() != null
-                                                                ? invoice.getPurchaseOrder().getPoNumber()
-                                                                : null)
-                                .invoiceDate(invoice.getInvoiceDate())
-                                .status(invoice.getStatus() != null ? invoice.getStatus().name() : null)
-                                .subtotal(invoice.getSubtotal())
-                                .discount(invoice.getDiscount())
-                                .tax(invoice.getTax())
-                                .totalAmount(invoice.getTotalAmount())
-                                .paidAmount(invoice.getPaidAmount())
-                                .balanceAmount(invoice.getBalanceAmount())
-                                .paymentStatus(
-                                                invoice.getPaymentStatus() != null
-                                                                ? invoice.getPaymentStatus().name()
-                                                                : null)
-                                .items(
-                                                invoice.getItems() == null
-                                                                ? null
-                                                                : invoice.getItems()
-                                                                                .stream()
-                                                                                .map(PurchaseInvoiceMapper::toItemDTO)
-                                                                                .toList())
-                                .build();
-        }
+        @Mapping(target = "storeId", source = "store.id")
+        @Mapping(target = "supplierId", source = "supplier.id")
+        @Mapping(target = "branchId", source = "branch.id")
+        @Mapping(target = "purchaseOrderId", source = "purchaseOrder.id")
+        @Mapping(target = "purchaseOrderNumber", source = "purchaseOrder.poNumber")
+        PurchaseInvoiceDTO toDTO(PurchaseInvoice invoice);
 
-        private static PurchaseInvoiceItemDTO toItemDTO(PurchaseInvoiceItem item) {
-                return PurchaseInvoiceItemDTO.builder()
-                                .productId(item.getProduct() != null ? item.getProduct().getId() : null) // ← guarded
-                                .variantId(item.getVariant() != null ? item.getVariant().getId() : null)
-                                .quantity(item.getQuantity())
-                                .unitCost(item.getUnitCost())
-                                .batchNo(item.getBatchNo())
-                                .expiryDate(item.getExpiryDate())
-                                .build();
-        }
+        @Mapping(target = "productId", source = "product.id")
+        @Mapping(target = "variantId", source = "variant.id")
+        PurchaseInvoiceItemDTO toItemDTO(PurchaseInvoiceItem item);
 }

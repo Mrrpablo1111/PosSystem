@@ -1,25 +1,22 @@
 package com.sh.sh.pos.system.supplier.mapper;
 
 
-
-import com.sh.sh.pos.system.supplier.model.SupplierPayment;
 import com.sh.sh.pos.system.supplier.dto.SupplierPaymentHistoryDTO;
+import com.sh.sh.pos.system.supplier.model.SupplierPayment;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.ReportingPolicy;
 
-public class SupplierPaymentHistoryMapper {
-    private SupplierPaymentHistoryMapper() {}
-    public static SupplierPaymentHistoryDTO toDTO(
-            SupplierPayment payment) {
+@Mapper(
+        componentModel = "spring",
+        unmappedTargetPolicy = ReportingPolicy.ERROR
+)
+public interface SupplierPaymentHistoryMapper {
 
-        return SupplierPaymentHistoryDTO.builder()
-                .paymentId(payment.getId())
-                .paymentNumber(payment.getPaymentNumber())
-                .invoiceId(payment.getPurchaseInvoice().getId())
-                .invoiceNumber(
-                        payment.getPurchaseInvoice().getInvoiceNumber())
-                .paymentDate(payment.getPaymentDate())
-                .paymentMethod(payment.getPaymentMethod().name())
-                .amountPaid(payment.getAmountPaid())
-                .note(payment.getNote())
-                .build();
-    }
+    @Mapping(target = "paymentId", source = "id")
+    @Mapping(target = "invoiceId", source = "purchaseInvoice.id")
+    @Mapping(target = "invoiceNumber", source = "purchaseInvoice.invoiceNumber")
+    @Mapping(target = "paymentMethod", expression = "java(payment.getPaymentMethod().name())")
+    SupplierPaymentHistoryDTO toDTO(SupplierPayment payment);
+
 }
