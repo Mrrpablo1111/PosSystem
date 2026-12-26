@@ -82,6 +82,7 @@ public class SupplierLedgerServiceImpl
                 invoiceDTOs
         );
     }
+
     @Override
     public SupplierLedgerInvoiceDTO getSupplierInvoice(
             Long supplierId,
@@ -121,12 +122,38 @@ public class SupplierLedgerServiceImpl
 
     private BigDecimal getOutstandingBalance(PurchaseInvoice invoice) {
 
-        if (invoice.getBalanceAmount() != null) {
-            return invoice.getBalanceAmount();
+        BigDecimal totalAmount = zeroIfNull(invoice.getTotalAmount());
+        BigDecimal paidAmount = zeroIfNull(invoice.getPaidAmount());
+
+        validateInvoiceAmounts(invoice, totalAmount, paidAmount);
+
+        return totalAmount.subtract(paidAmount);
+    }
+
+    private void validateInvoiceAmounts(
+            PurchaseInvoice invoice,
+            BigDecimal totalAmount,
+            BigDecimal paidAmount
+    ) {
+
+        if (totalAmount.compareTo(ZERO) < 0) {
+            throw new IllegalStateException(
+                    "Negative invoice total. Invoice ID: " + invoice.getId()
+            );
         }
 
-        return zeroIfNull(invoice.getTotalAmount())
-                .subtract(zeroIfNull(invoice.getPaidAmount()));
+        if (paidAmount.compareTo(ZERO) < 0) {
+            throw new IllegalStateException(
+                    "Negative paid amount. Invoice ID: " + invoice.getId()
+            );
+        }
+
+        if (paidAmount.compareTo(totalAmount) > 0) {
+            throw new IllegalStateException(
+                    "Paid amount exceeds invoice total. Invoice ID: "
+                            + invoice.getId()
+            );
+        }
     }
 
     private BigDecimal zeroIfNull(BigDecimal value) {
