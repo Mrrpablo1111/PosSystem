@@ -2,6 +2,7 @@ package com.sh.sh.pos.system.auth.controller;
 
 import java.util.Map;
 
+import com.sh.sh.pos.system.auth.dto.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,15 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 
 import com.sh.sh.pos.system.user.dto.UserDTO;
-import com.sh.sh.pos.system.auth.dto.ForgotPasswordRequest;
-import com.sh.sh.pos.system.auth.dto.LoginDto;
-import com.sh.sh.pos.system.auth.dto.LogoutRequest;
 import com.sh.sh.pos.system.payload.request.RefreshRequestDto;
-import com.sh.sh.pos.system.auth.dto.ResetPasswordDto;
-import com.sh.sh.pos.system.auth.dto.VerifyAccountRequest;
-import com.sh.sh.pos.system.auth.dto.VerifyOtpRequest;
 import com.sh.sh.pos.system.common.response.ApiResponseBody;
-import com.sh.sh.pos.system.auth.dto.AuthResponse;
 import com.sh.sh.pos.system.common.response.MessageResponse;
 import com.sh.sh.pos.system.auth.service.AuthService;
 
@@ -39,10 +33,10 @@ public class AuthController {
 	
 
 	@PostMapping("/register")
-	public ResponseEntity<ApiResponseBody<AuthResponse>> registerHandler(@RequestBody @Valid UserDTO userDTO)
+	public ResponseEntity<ApiResponseBody<AuthResponse>> registerHandler(@RequestBody @Valid RegisterRequest request)
 			 {
 
-		AuthResponse res = authService.register(userDTO);
+		AuthResponse res = authService.register(request);
 
 		return ResponseEntity.ok(new ApiResponseBody<>(true, "User created successfully", res));
 	}

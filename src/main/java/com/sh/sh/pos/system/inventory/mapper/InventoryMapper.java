@@ -58,6 +58,7 @@ public interface InventoryMapper {
             target = "lowStock",
             expression = "java(inventory.isLowStock())"
     )
+    @Mapping(target = "adjustmentNote", ignore = true)
     InventoryDTO toDTO(Inventory inventory);
 
     List<InventoryDTO> toDTOList(List<Inventory> inventories);

@@ -209,14 +209,16 @@ public class SecurityUtil {
             );
         }
 
-        if (inventory.getProductVariant() != null
-                && !Objects.equals(
-                inventory.getProductVariant().getProduct().getId(),
-                inventory.getProduct().getId()
-        )) {
-            throw new AccessDeniedException(
-                    "Inventory variant does not belong to its product"
-            );
+        if (inventory.getProductVariant() != null) {
+            if (inventory.getProductVariant().getProduct() == null
+                    || !Objects.equals(
+                    inventory.getProductVariant().getProduct().getId(),
+                    inventory.getProduct().getId()
+            )) {
+                throw new AccessDeniedException(
+                        "Inventory variant does not belong to its product"
+                );
+            }
         }
 
         checkAuthority(branch);

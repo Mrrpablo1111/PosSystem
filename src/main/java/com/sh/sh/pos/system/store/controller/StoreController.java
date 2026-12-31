@@ -2,6 +2,8 @@ package com.sh.sh.pos.system.store.controller;
 
 import java.util.List;
 
+import com.sh.sh.pos.system.employee.dto.request.CreateEmployeeRequest;
+import com.sh.sh.pos.system.employee.dto.response.EmployeeResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -89,16 +91,22 @@ public class StoreController {
 	public ResponseEntity<List<UserDTO>> getStoreEmployeeList(@PathVariable Long storeId) throws UserException{
 
 		return ResponseEntity.ok(storeService.getEmployeesByStore(storeId));
-	} 
+	}
 
 	@PostMapping("/{storeId}/employees")
 	@PreAuthorize(
 			"hasAnyAuthority('ROLE_STORE_MANAGER', " +
 					"'ROLE_STORE_ADMIN', 'ROLE_ADMIN')"
 	)
-	public ResponseEntity<UserDTO> addEmployeeToStore(@PathVariable Long storeId, @Valid @RequestBody UserDTO userDTO ) throws UserException{
-		UserDTO addedEmployee = storeService.addEmployee(storeId, userDTO);
-		return ResponseEntity.ok(addedEmployee);
+	public ResponseEntity<EmployeeResponse> addEmployeeToStore(
+			@PathVariable Long storeId,
+			@Valid @RequestBody CreateEmployeeRequest request
+	) {
+
+		EmployeeResponse response =
+				storeService.addEmployee(storeId, request);
+
+		return ResponseEntity.status(201).body(response);
 	}
 
 }

@@ -1,5 +1,6 @@
 package com.sh.sh.pos.system.user.repository;
 
+import com.sh.sh.pos.system.domain.AccountStatus;
 import com.sh.sh.pos.system.domain.UserRole;
 import com.sh.sh.pos.system.branch.model.Branch;
 import com.sh.sh.pos.system.store.model.Store;
@@ -34,5 +35,18 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
+
+    @Query("""
+    SELECT COUNT(u)
+    FROM User u
+    WHERE u.store.id = :storeId
+      AND u.role IN :roles
+      AND u.accountStatus NOT IN :excludedStatuses
+""")
+    long countEmployeesByStoreId(
+            @Param("storeId") Long storeId,
+            @Param("roles") List<UserRole> roles,
+            @Param("excludedStatuses") List<AccountStatus> excludedStatuses
+    );
    
 }

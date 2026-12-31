@@ -2,23 +2,22 @@ package com.sh.sh.pos.system.employee.controller;
 
 import java.util.List;
 
+import com.sh.sh.pos.system.domain.EmployeeApprovalStatus;
+import com.sh.sh.pos.system.employee.dto.request.RejectEmployeeRequest;
+import com.sh.sh.pos.system.employee.dto.request.TransferEmployeeBranchRequest;
+import com.sh.sh.pos.system.employee.service.EmployeeApprovalService;
+import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import com.sh.sh.pos.system.domain.UserRole;
-import com.sh.sh.pos.system.user.model.User;
-import com.sh.sh.pos.system.user.dto.UserDTO;
-import com.sh.sh.pos.system.service.employeeservice.EmployeeService;
+import com.sh.sh.pos.system.employee.dto.request.CreateEmployeeRequest;
+import com.sh.sh.pos.system.employee.dto.request.UpdateEmployeeRequest;
+import com.sh.sh.pos.system.employee.dto.response.EmployeeResponse;
+import com.sh.sh.pos.system.employee.service.EmployeeService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,63 +27,137 @@ import lombok.RequiredArgsConstructor;
 public class EmployeeController {
 
 	private final EmployeeService employeeService;
+	private final EmployeeApprovalService employeeApprovalService;
 
-	// Create a new employee for a store
 	@PostMapping("/store/{storeId}")
-	@PreAuthorize("hasAnyRole('ROLE_STORE_MANAGER','ROLE_STORE_ADMIN')")
-	public ResponseEntity<UserDTO> createStoreEmployee(
+	@PreAuthorize("hasAnyAuthority('ROLE_STORE_ADMIN', 'ROLE_STORE_MANAGER')")
+	public ResponseEntity<EmployeeResponse> createStoreEmployee(
 			@PathVariable Long storeId,
-			@RequestBody UserDTO employeeDTO) {
-		UserDTO createdEmployee = employeeService.createStoreEmployee(employeeDTO, storeId);
-		return new ResponseEntity<>(createdEmployee, HttpStatus.CREATED);
+			@Valid @RequestBody CreateEmployeeRequest request) {
+
+		EmployeeResponse response =
+				employeeService.createStoreEmployee(request, storeId);
+
+		return ResponseEntity.status(HttpStatus.CREATED).body(response);
 	}
 
-	// Create a new employee for a branch
 	@PostMapping("/branch/{branchId}")
-	@PreAuthorize("hasAnyRole('ROLE_BRANCH_MANAGER','ROLE_BRANCH_ADMIN')")
-	public ResponseEntity<User> createBranchEmployee(
+	@PreAuthorize("hasAnyAuthority('ROLE_BRANCH_ADMIN', 'ROLE_BRANCH_MANAGER')")
+	public ResponseEntity<EmployeeResponse> createBranchEmployee(
 			@PathVariable Long branchId,
-			@RequestBody User employee) {
-		User createdEmployee = employeeService.createBranchEmployee(employee, branchId);
-		return new ResponseEntity<>(createdEmployee, HttpStatus.CREATED);
+			@Valid @RequestBody CreateEmployeeRequest request) {
+
+		EmployeeResponse response =
+				employeeService.createBranchEmployee(request, branchId);
+
+		return ResponseEntity.status(HttpStatus.CREATED).body(response);
 	}
 
 	@PutMapping("/{employeeId}")
-	@PreAuthorize("hasAnyRole('ROLE_STORE_ADMIN','ROLE_STORE_MANAGER','ROLE_BRANCH_ADMIN','ROLE_BRANCH_MANAGER')")
-	public ResponseEntity<User> updateEmployee(
+	@PreAuthorize("""
+        hasAnyAuthority(
+            'ROLE_STORE_ADMIN',
+            'ROLE_STORE_MANAGER',
+            'ROLE_BRANCH_ADMIN',
+            'ROLE_BRANCH_MANAGER'
+        )
+        """)
+	public ResponseEntity<EmployeeResponse> updateEmployee(
 			@PathVariable Long employeeId,
-			@RequestBody User employeeDetails) {
-		User updatedEmployee = employeeService.updateEmployee(employeeId, employeeDetails);
-		return new ResponseEntity<>(updatedEmployee, HttpStatus.OK);
+			@Valid @RequestBody UpdateEmployeeRequest request) {
+
+		EmployeeResponse response =
+				employeeService.updateEmployee(employeeId, request);
+
+		return ResponseEntity.ok(response);
 	}
 
 	@DeleteMapping("/{employeeId}")
-	@PreAuthorize("hasAnyRole('ROLE_STORE_ADMIN','ROLE_BRANCH_ADMIN')")
-	public ResponseEntity<Void> deleteEmployee(@PathVariable Long employeeId) {
+	@PreAuthorize("hasAnyAuthority('ROLE_STORE_ADMIN', 'ROLE_BRANCH_ADMIN')")
+	public ResponseEntity<Void> deleteEmployee(
+			@PathVariable Long employeeId) {
+
 		employeeService.deleteEmployee(employeeId);
-		return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+
+		return ResponseEntity.noContent().build();
 	}
 
 	@GetMapping("/{employeeId}")
-	@PreAuthorize("hasAnyRole('ROLE_STORE_ADMIN','ROLE_STORE_MANAGER','ROLE_BRANCH_ADMIN','ROLE_BRANCH_MANAGER')")
-	public ResponseEntity<User> findEmployeeById(@PathVariable Long employeeId) {
-		User employee = employeeService.findEmployeeById(employeeId);
-		return new ResponseEntity<>(employee, HttpStatus.OK);
+	@PreAuthorize("""
+        hasAnyAuthority(
+            'ROLE_STORE_ADMIN',
+            'ROLE_STORE_MANAGER',
+            'ROLE_BRANCH_ADMIN',
+            'ROLE_BRANCH_MANAGER'
+        )
+        """)
+	public ResponseEntity<EmployeeResponse> findEmployeeById(
+			@PathVariable Long employeeId) {
+
+		return ResponseEntity.ok(
+				employeeService.findEmployeeById(employeeId)
+		);
 	}
 
 	@GetMapping("/store/{storeId}")
-	@PreAuthorize("hasAnyRole('ROLE_STORE_ADMIN','ROLE_STORE_MANAGER')")
-	public ResponseEntity<List<User>> findStoreEmployees(@PathVariable Long storeId) {
-		List<User> employees = employeeService.findByStoreEmployees(storeId, null);
-		return new ResponseEntity<>(employees, HttpStatus.OK);
+	@PreAuthorize("hasAnyAuthority('ROLE_STORE_ADMIN', 'ROLE_STORE_MANAGER')")
+	public ResponseEntity<List<EmployeeResponse>> findStoreEmployees(
+			@PathVariable Long storeId,
+			@RequestParam(required = false) UserRole role) {
+
+		return ResponseEntity.ok(
+				employeeService.findByStoreEmployees(storeId, role)
+		);
 	}
 
 	@GetMapping("/branch/{branchId}")
-	@PreAuthorize("hasAnyRole('ROLE_BRANCH_ADMIN','ROLE_BRANCH_MANAGER')")
-	public ResponseEntity<List<User>> findByBranchEmployees(
+	@PreAuthorize("hasAnyAuthority('ROLE_BRANCH_ADMIN', 'ROLE_BRANCH_MANAGER')")
+	public ResponseEntity<List<EmployeeResponse>> findBranchEmployees(
 			@PathVariable Long branchId,
-			@RequestParam(required = false) UserRole userRole) {
-		List<User> employees = employeeService.findByBranchEmployees(branchId, userRole);
-		return new ResponseEntity<>(employees, HttpStatus.OK);
+			@RequestParam(required = false) UserRole role) {
+
+		return ResponseEntity.ok(
+				employeeService.findByBranchEmployees(branchId, role)
+		);
 	}
+
+	@PutMapping("/{employeeId}/transfer-branch")
+	public ResponseEntity<EmployeeResponse> transferEmployeeBranch(
+			@PathVariable Long employeeId,
+			@Valid @RequestBody TransferEmployeeBranchRequest request) {
+
+		EmployeeResponse response =
+				employeeService.transferEmployeeBranch(
+						employeeId,
+						request.getBranchId()
+				);
+
+		return ResponseEntity.ok(response);
+	}
+
+
+	@PostMapping("/{employeeId}/approve")
+	@PreAuthorize("hasAuthority('ROLE_STORE_ADMIN')")
+	public ResponseEntity<EmployeeResponse> approveEmployee(
+			@PathVariable Long employeeId) {
+
+		return ResponseEntity.ok(
+				employeeApprovalService.approveEmployee(employeeId)
+		);
+	}
+
+	@PostMapping("/{employeeId}/reject")
+	@PreAuthorize("hasAuthority('ROLE_STORE_ADMIN')")
+	public ResponseEntity<EmployeeResponse> rejectEmployee(
+			@PathVariable Long employeeId,
+			@Valid @RequestBody RejectEmployeeRequest request) {
+
+		return ResponseEntity.ok(
+				employeeApprovalService.rejectEmployee(
+						employeeId,
+						request.getReason()
+				)
+		);
+	}
+
 }

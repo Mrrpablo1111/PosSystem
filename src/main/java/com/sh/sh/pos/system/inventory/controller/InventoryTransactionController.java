@@ -1,93 +1,205 @@
-package com.sh.sh.pos.system.inventory.controller;
 
+package com.sh.sh.pos.system.inventory.controller;
 
 
 import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.sh.sh.pos.system.inventory.dto.response.InventoryTransactionDTO;
 import com.sh.sh.pos.system.common.response.ApiResponse;
+import com.sh.sh.pos.system.inventory.dto.response.InventoryTransactionDTO;
 import com.sh.sh.pos.system.inventory.service.InventoryTransactionService;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 
-/**
- * READ-ONLY on purpose. Transactions are written by the business modules
- * that cause them (Goods Receipt complete, sales, adjustments) inside their
- * own database transaction — never directly over HTTP. That keeps the ledger
- * trustworthy: every row traces back to a real document.
- */
 @RestController
 @RequestMapping("/api/inventory-transactions")
 @RequiredArgsConstructor
+@Validated
+@PreAuthorize("hasAuthority('INVENTORY_VIEW')")
 public class InventoryTransactionController {
 
     private final InventoryTransactionService transactionService;
 
+    // =========================================================
+    // GET ALL / FILTERED TRANSACTION HISTORY
+    // =========================================================
+
     @GetMapping
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
-    public ResponseEntity<ApiResponse<List<InventoryTransactionDTO>>> getAll(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size,
+    public ResponseEntity<ApiResponse<?>> getAll(
+            @RequestParam(defaultValue = "0")
+            @Min(value = 0, message = "Page cannot be negative")
+            int page,
+
+            @RequestParam(defaultValue = "50")
+            @Min(value = 1, message = "Page size must be at least 1")
+            @Max(value = 100, message = "Page size cannot exceed 100")
+            int size,
+
             @RequestParam(required = false) Long productId,
             @RequestParam(required = false) Long warehouseId) {
 
-        List<InventoryTransactionDTO> data;
+        // Both filters
         if (productId != null && warehouseId != null) {
-            data = transactionService.getByProductAndWarehouse(productId, warehouseId);
-        } else if (productId != null) {
-            data = transactionService.getByProduct(productId);
-        } else if (warehouseId != null) {
-            data = transactionService.getByWarehouse(warehouseId);
-        } else {
-            data = transactionService.getAll(page, size);
+            List<InventoryTransactionDTO> data =
+                    transactionService.getByProductAndWarehouse(
+                            productId,
+                            warehouseId
+                    );
+
+            return ResponseEntity.ok(
+                    ApiResponse.success(
+                            "Inventory transactions fetched",
+                            data
+                    )
+            );
         }
-        return ResponseEntity.ok(ApiResponse.success("Inventory transactions fetched", data));
+
+        // Product filter
+        if (productId != null) {
+            List<InventoryTransactionDTO> data =
+                    transactionService.getByProduct(productId);
+
+            return ResponseEntity.ok(
+                    ApiResponse.success(
+                            "Inventory transactions fetched",
+                            data
+                    )
+            );
+        }
+
+        // Warehouse filter
+        if (warehouseId != null) {
+            List<InventoryTransactionDTO> data =
+                    transactionService.getByWarehouse(warehouseId);
+
+            return ResponseEntity.ok(
+                    ApiResponse.success(
+                            "Inventory transactions fetched",
+                            data
+                    )
+            );
+        }
+
+        // Default paginated history
+        Page<InventoryTransactionDTO> data =
+                transactionService.getAll(page, size);
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Inventory transactions fetched",
+                        data
+                )
+        );
     }
+
+    // =========================================================
+    // GET TRANSACTION BY ID
+    // =========================================================
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
-    public ResponseEntity<ApiResponse<InventoryTransactionDTO>> getById(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<InventoryTransactionDTO>> getById(
+            @PathVariable Long id)  {
+
+        InventoryTransactionDTO data =
+                transactionService.getById(id);
+
         return ResponseEntity.ok(
-            ApiResponse.success("Inventory transaction fetched", transactionService.getById(id)));
+                ApiResponse.success(
+                        "Inventory transaction fetched",
+                        data
+                )
+        );
     }
 
-    /** Movement trail for one document, e.g. /reference/GOODS_RECEIPT/42 */
+    // =========================================================
+    // GET TRANSACTIONS BY DOCUMENT REFERENCE
+    // Example: /reference/GOODS_RECEIPT/42
+    // =========================================================
+
     @GetMapping("/reference/{referenceType}/{referenceId}")
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
     public ResponseEntity<ApiResponse<List<InventoryTransactionDTO>>> getByReference(
             @PathVariable String referenceType,
-            @PathVariable Long referenceId) {
-        return ResponseEntity.ok(ApiResponse.success("Inventory transactions fetched",
-            transactionService.getByReference(referenceType.toUpperCase(), referenceId)));
+            @PathVariable Long referenceId)
+           {
+
+        List<InventoryTransactionDTO> data =
+                transactionService.getByReference(
+                        referenceType,
+                        referenceId
+                );
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Inventory transactions fetched",
+                        data
+                )
+        );
     }
+
+    // =========================================================
+    // GET TRANSACTIONS BY DATE RANGE
+    // =========================================================
 
     @GetMapping("/date-range")
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
     public ResponseEntity<ApiResponse<List<InventoryTransactionDTO>>> getByDateRange(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return ResponseEntity.ok(ApiResponse.success("Inventory transactions fetched",
-            transactionService.getByDateRange(from, to)));
+            @RequestParam
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate from,
+
+            @RequestParam
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate to){
+
+        List<InventoryTransactionDTO> data =
+                transactionService.getByDateRange(from, to);
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Inventory transactions fetched",
+                        data
+                )
+        );
     }
 
-    /** Ledger-derived stock — audit check against the Inventory table */
+    // =========================================================
+    // GET LEDGER NET QUANTITY
+    // =========================================================
+
     @GetMapping("/net-quantity")
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
     public ResponseEntity<ApiResponse<Long>> getNetQuantity(
             @RequestParam Long productId,
-            @RequestParam(required = false) Long variantId,
-            @RequestParam Long warehouseId) {
-        return ResponseEntity.ok(ApiResponse.success("Net quantity computed",
-            transactionService.getNetQuantity(productId, variantId, warehouseId)));
+
+            @RequestParam(required = false)
+            Long variantId,
+
+            @RequestParam Long warehouseId)
+           {
+
+        Long quantity = transactionService.getNetQuantity(
+                productId,
+                variantId,
+                warehouseId
+        );
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Net quantity computed",
+                        quantity
+                )
+        );
     }
 }

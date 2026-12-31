@@ -87,6 +87,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
 	boolean existsByStoreIdAndBarcode(Long storeId, String barcode);
 
+	long countByStore_IdAndActiveTrue(Long storeId);
 
 
 

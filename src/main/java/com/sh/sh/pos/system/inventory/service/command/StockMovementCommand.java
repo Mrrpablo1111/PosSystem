@@ -1,8 +1,9 @@
+
 package com.sh.sh.pos.system.inventory.service.command;
 
-import com.sh.sh.pos.system.domain.MovementType;
-
 import java.math.BigDecimal;
+
+import com.sh.sh.pos.system.domain.MovementType;
 
 public record StockMovementCommand(
         Long inventoryId,
@@ -15,28 +16,54 @@ public record StockMovementCommand(
         String note
 ) {
     public StockMovementCommand {
+
         if (inventoryId == null || inventoryId <= 0) {
-            throw new IllegalArgumentException("Inventory ID is required");
+            throw new IllegalArgumentException(
+                    "Inventory ID must be greater than zero"
+            );
         }
 
-        if (quantity == 0) {
-            throw new IllegalArgumentException("Quantity cannot be zero");
+        // Always use a positive quantity magnitude.
+        if (quantity <= 0) {
+            throw new IllegalArgumentException(
+                    "Quantity must be greater than zero"
+            );
         }
 
         if (movementType == null) {
-            throw new IllegalArgumentException("Movement type is required");
+            throw new IllegalArgumentException(
+                    "Movement type is required"
+            );
         }
 
         if (referenceType == null || referenceType.isBlank()) {
-            throw new IllegalArgumentException("Reference type is required");
+            throw new IllegalArgumentException(
+                    "Reference type is required"
+            );
         }
 
         if (referenceId == null || referenceId <= 0) {
-            throw new IllegalArgumentException("Reference ID is required");
+            throw new IllegalArgumentException(
+                    "Reference ID must be greater than zero"
+            );
+        }
+
+        if (referenceLineId != null && referenceLineId <= 0) {
+            throw new IllegalArgumentException(
+                    "Reference line ID must be greater than zero"
+            );
         }
 
         if (unitCost != null && unitCost.signum() < 0) {
-            throw new IllegalArgumentException("Unit cost cannot be negative");
+            throw new IllegalArgumentException(
+                    "Unit cost cannot be negative"
+            );
+        }
+
+        if (note != null && note.length() > 500) {
+            throw new IllegalArgumentException(
+                    "Note cannot exceed 500 characters"
+            );
         }
     }
 }

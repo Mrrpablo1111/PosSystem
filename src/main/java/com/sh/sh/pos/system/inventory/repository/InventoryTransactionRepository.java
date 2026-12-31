@@ -1,7 +1,9 @@
+
 package com.sh.sh.pos.system.inventory.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,43 +13,118 @@ import org.springframework.data.repository.query.Param;
 
 import com.sh.sh.pos.system.inventory.model.InventoryTransaction;
 
-public interface InventoryTransactionRepository extends JpaRepository<InventoryTransaction, Long> {
+public interface InventoryTransactionRepository
+        extends JpaRepository<InventoryTransaction, Long> {
 
-    // Spring Data resolves these via nested-property traversal
-    // (product.id, warehouse.id) — no @Query needed for the simple cases.
+    @Query("""
+        SELECT t
+        FROM InventoryTransaction t
+        WHERE t.id = :transactionId
+          AND t.branch.id IN :branchIds
+        """)
+    Optional<InventoryTransaction> findByIdAndAuthorizedBranches(
+            @Param("transactionId") Long transactionId,
+            @Param("branchIds") List<Long> branchIds
+    );
 
-    List<InventoryTransaction> findByProduct_IdOrderByCreatedAtDesc(Long productId);
+    @Query("""
+        SELECT t
+        FROM InventoryTransaction t
+        WHERE t.branch.id IN :branchIds
+        ORDER BY t.createdAt DESC
+        """)
+    Page<InventoryTransaction> findAllByAuthorizedBranches(
+            @Param("branchIds") List<Long> branchIds,
+            Pageable pageable
+    );
 
-    List<InventoryTransaction> findByWarehouse_IdOrderByCreatedAtDesc(Long warehouseId);
+    @Query("""
+        SELECT t
+        FROM InventoryTransaction t
+        WHERE t.branch.id IN :branchIds
+          AND t.product.id = :productId
+        ORDER BY t.createdAt DESC
+        """)
+    List<InventoryTransaction> findByAuthorizedBranchesAndProduct(
+            @Param("branchIds") List<Long> branchIds,
+            @Param("productId") Long productId
+    );
 
-    List<InventoryTransaction> findByProduct_IdAndWarehouse_IdOrderByCreatedAtDesc(
-            Long productId, Long warehouseId);
+    @Query("""
+        SELECT t
+        FROM InventoryTransaction t
+        WHERE t.branch.id IN :branchIds
+          AND t.warehouse.id = :warehouseId
+        ORDER BY t.createdAt DESC
+        """)
+    List<InventoryTransaction> findByAuthorizedBranchesAndWarehouse(
+            @Param("branchIds") List<Long> branchIds,
+            @Param("warehouseId") Long warehouseId
+    );
 
-    List<InventoryTransaction> findByReferenceTypeAndReferenceIdOrderByCreatedAtDesc(
-            String referenceType, Long referenceId);
+    @Query("""
+        SELECT t
+        FROM InventoryTransaction t
+        WHERE t.branch.id IN :branchIds
+          AND t.product.id = :productId
+          AND t.warehouse.id = :warehouseId
+        ORDER BY t.createdAt DESC
+        """)
+    List<InventoryTransaction> findByAuthorizedBranchesAndProductAndWarehouse(
+            @Param("branchIds") List<Long> branchIds,
+            @Param("productId") Long productId,
+            @Param("warehouseId") Long warehouseId
+    );
 
-    List<InventoryTransaction> findByCreatedAtBetweenOrderByCreatedAtDesc(
-            LocalDateTime from, LocalDateTime to);
+    @Query("""
+        SELECT t
+        FROM InventoryTransaction t
+        WHERE t.branch.id IN :branchIds
+          AND t.referenceType = :referenceType
+          AND t.referenceId = :referenceId
+        ORDER BY t.createdAt DESC
+        """)
+    List<InventoryTransaction> findByAuthorizedBranchesAndReference(
+            @Param("branchIds") List<Long> branchIds,
+            @Param("referenceType") String referenceType,
+            @Param("referenceId") Long referenceId
+    );
 
-    /** Backs InventoryTransactionService.getAll(page, size) — plain
-     *  paginated listing, most recent first. */
-    Page<InventoryTransaction> findAllByOrderByCreatedAtDesc(Pageable pageable);
+    @Query("""
+        SELECT t
+        FROM InventoryTransaction t
+        WHERE t.branch.id IN :branchIds
+          AND t.createdAt >= :from
+          AND t.createdAt < :toExclusive
+        ORDER BY t.createdAt DESC
+        """)
+    List<InventoryTransaction> findByAuthorizedBranchesAndDateRange(
+            @Param("branchIds") List<Long> branchIds,
+            @Param("from") LocalDateTime from,
+            @Param("toExclusive") LocalDateTime toExclusive
+    );
 
-    /**
-     * Ledger-derived net quantity for one item — must equal the Inventory
-     * table's current quantity if every mutation went through this ledger.
-     * The (:variantId IS NULL AND ... IS NULL) OR ... pattern is required
-     * for the same reason it is everywhere else in this codebase: a plain
-     * `= :variantId` with a null parameter matches nothing in MySQL.
+    /*
+     * Calculate net quantity from the append-only transaction ledger.
+     * Incoming quantities must be positive.
+     * Outgoing quantities must be negative.
      */
     @Query("""
-        SELECT COALESCE(SUM(t.quantity), 0) FROM InventoryTransaction t
-        WHERE t.product.id = :productId
+        SELECT COALESCE(SUM(t.quantity), 0)
+        FROM InventoryTransaction t
+        WHERE t.branch.id IN :branchIds
+          AND t.product.id = :productId
           AND t.warehouse.id = :warehouseId
-          AND ((:variantId IS NULL AND t.productVariant IS NULL)
-            OR t.productVariant.id = :variantId)
+          AND (
+                (:variantId IS NULL AND t.productVariant IS NULL)
+                OR
+                (:variantId IS NOT NULL AND t.productVariant.id = :variantId)
+          )
         """)
-    Long sumNetQuantity(@Param("productId") Long productId,
-                         @Param("variantId") Long variantId,
-                         @Param("warehouseId") Long warehouseId);
+    Long sumNetQuantity(
+            @Param("branchIds") List<Long> branchIds,
+            @Param("productId") Long productId,
+            @Param("variantId") Long variantId,
+            @Param("warehouseId") Long warehouseId
+    );
 }

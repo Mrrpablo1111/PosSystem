@@ -92,26 +92,22 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     long sumQuantityByProductAndBranch(@Param("productId") Long productId,
                                        @Param("branchId") Long branchId);
 
-    /**
-     * Low-stock rows using each row's own reorderLevel (available = qty - reserved)
-     */
-    @Query("""
-            SELECT i FROM Inventory i
-            WHERE i.branch.id = :branchId
-              AND (i.quantity - i.reservedQuantity) <= i.reorderLevel
-            ORDER BY (i.quantity - i.reservedQuantity) ASC
-            """)
-    List<Inventory> findLowStockByBranch(@Param("branchId") Long branchId);
-
 
     @Query("""
-            SELECT COALESCE(SUM(i.quantity), 0) FROM Inventory i
-            WHERE i.product.id = :productId
-              AND ((:variantId IS NULL AND i.productVariant IS NULL)
-                OR i.productVariant.id = :variantId)
-            """)
-    Integer sumQuantityForItem(@Param("productId") Long productId,
-                               @Param("variantId") Long variantId);
+    SELECT COALESCE(SUM(i.quantity), 0)
+    FROM Inventory i
+    WHERE i.product.id = :productId
+      AND i.branch.id = :branchId
+      AND (
+          (:variantId IS NULL AND i.productVariant IS NULL)
+          OR i.productVariant.id = :variantId
+      )
+    """)
+    Long sumQuantityForItem(
+            @Param("productId") Long productId,
+            @Param("variantId") Long variantId,
+            @Param("branchId") Long branchId
+    );
 
 
 
@@ -144,5 +140,72 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     Long sumAvailableStockByProductAndBranch(
             @Param("productId") Long productId,
             @Param("branchId") Long branchId
+    );
+
+    @Query("""
+    SELECT i
+    FROM Inventory i
+    WHERE i.branch.id = :branchId
+      AND i.product.id = :productId
+      AND i.warehouse.id = :warehouseId
+      AND (
+          (:variantId IS NULL AND i.productVariant IS NULL)
+          OR i.productVariant.id = :variantId
+      )
+    """)
+    Optional<Inventory> findByBranchAndProductAndVariantAndWarehouse(
+            @Param("branchId") Long branchId,
+            @Param("productId") Long productId,
+            @Param("variantId") Long variantId,
+            @Param("warehouseId") Long warehouseId
+    );
+
+
+    // Store-level inventory access
+    List<Inventory> findByBranch_Store_Id(Long storeId);
+
+    // Branch-level inventory access
+    List<Inventory> findByBranch_Id(Long branchId);
+
+    // Store-level low-stock inventory
+    @Query("""
+    SELECT i
+    FROM Inventory i
+    WHERE i.branch.store.id = :storeId
+      AND (i.quantity - i.reservedQuantity) <= i.reorderLevel
+    ORDER BY (i.quantity - i.reservedQuantity) ASC
+    """)
+    List<Inventory> findLowStockByStore(
+            @Param("storeId") Long storeId
+    );
+
+    // Low-stock inventory for one branch
+    @Query("""
+    SELECT i
+    FROM Inventory i
+    WHERE i.branch.id = :branchId
+      AND (i.quantity - i.reservedQuantity) <= i.reorderLevel
+    ORDER BY (i.quantity - i.reservedQuantity) ASC
+    """)
+    List<Inventory> findLowStockByBranch(
+            @Param("branchId") Long branchId
+    );
+    List<Inventory> findByBranch_IdIn(List<Long> branchIds);
+
+    List<Inventory> findByBranch_IdInAndProduct_Id(
+            List<Long> branchIds,
+            Long productId
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+    SELECT i
+    FROM Inventory i
+    WHERE i.id = :inventoryId
+      AND i.branch.id IN :branchIds
+""")
+    Optional<Inventory> findByIdAndAuthorizedBranchesForUpdate(
+            @Param("inventoryId") Long inventoryId,
+            @Param("branchIds") List<Long> branchIds
     );
 }

@@ -38,7 +38,15 @@ public interface WarehouseRepository extends JpaRepository<Warehouse, Long> {
             Long id,
             Long storeId
     );
-
+    @Query("""
+    SELECT COUNT(w)
+    FROM Warehouse w
+    WHERE w.branch.store.id = :storeId
+      AND w.active = true
+""")
+    long countActiveWarehousesByStoreId(
+            @Param("storeId") Long storeId
+    );
 
 
 }

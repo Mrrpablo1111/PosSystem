@@ -3,29 +3,28 @@ package com.sh.sh.pos.system.store.service;
 import java.util.List;
 import java.util.Objects;
 
-import com.sh.sh.pos.system.domain.UserRole;
-import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.store.model.StoreType;
-import com.sh.sh.pos.system.store.repository.StoreTypeRepository;
-import com.sh.sh.pos.system.security.permission.RolePermissions;
-import com.sh.sh.pos.system.security.authorization.StoreAuthorization;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sh.sh.pos.system.domain.StoreStatus;
+import com.sh.sh.pos.system.domain.UserRole;
+import com.sh.sh.pos.system.employee.dto.request.CreateEmployeeRequest;
+import com.sh.sh.pos.system.employee.dto.response.EmployeeResponse;
+import com.sh.sh.pos.system.employee.service.EmployeeService;
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
-
-import com.sh.sh.pos.system.store.mapper.StoreMapper;
-import com.sh.sh.pos.system.user.mapper.UserMapper;
-import com.sh.sh.pos.system.branch.model.Branch;
-import com.sh.sh.pos.system.store.model.Store;
-import com.sh.sh.pos.system.user.model.User;
+import com.sh.sh.pos.system.exception.UserException;
+import com.sh.sh.pos.system.security.authorization.StoreAuthorization;
+import com.sh.sh.pos.system.security.permission.RolePermissions;
 import com.sh.sh.pos.system.store.dto.StoreDTO;
-import com.sh.sh.pos.system.user.dto.UserDTO;
-import com.sh.sh.pos.system.branch.repository.BranchRepository;
+import com.sh.sh.pos.system.store.mapper.StoreMapper;
+import com.sh.sh.pos.system.store.model.Store;
+import com.sh.sh.pos.system.store.model.StoreType;
 import com.sh.sh.pos.system.store.repository.StoreRepository;
+import com.sh.sh.pos.system.store.repository.StoreTypeRepository;
+import com.sh.sh.pos.system.user.dto.UserDTO;
+import com.sh.sh.pos.system.user.mapper.UserMapper;
+import com.sh.sh.pos.system.user.model.User;
 import com.sh.sh.pos.system.user.repository.UserRepository;
 import com.sh.sh.pos.system.user.service.UserService;
 
@@ -40,13 +39,11 @@ public class StoreServiceImpl implements StoreService {
     private final StoreRepository storeRepository;
     private final StoreTypeRepository storeTypeRepository;
     private final UserRepository userRepository;
-    private final BranchRepository branchRepository;
 
     private final UserService userService;
     private final StoreAuthorization storeAuthorization;
-    private final PasswordEncoder passwordEncoder;
+    private final EmployeeService employeeService;
 
-    // MapStruct Spring beans
     private final StoreMapper storeMapper;
     private final UserMapper userMapper;
 
@@ -67,6 +64,7 @@ public class StoreServiceImpl implements StoreService {
         User currentUser = getCurrentUser();
 
         boolean isSuperAdmin = storeAuthorization.isSuperAdmin(currentUser);
+
         boolean isCreatingForSelf = Objects.equals(
                 currentUser.getId(),
                 requestedStoreAdmin.getId()
@@ -78,32 +76,29 @@ public class StoreServiceImpl implements StoreService {
             );
         }
 
-        // Always load the managed user from the database.
+        // Load the managed user instead of trusting a detached entity.
         User storeAdmin = userRepository.findById(requestedStoreAdmin.getId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Store admin not found"
                 ));
 
-        // Only a store admin can own a store.
         if (storeAdmin.getRole() != UserRole.ROLE_STORE_ADMIN) {
             throw new UserException(
                     "The selected user does not have the store admin role"
             );
         }
 
-        // Enforce one store per store admin.
+        // Business rule: one store per store admin.
         if (storeRepository.findByStoreAdminId(storeAdmin.getId()).isPresent()) {
-            throw new UserException(
-                    "This user already owns a store"
-            );
+            throw new UserException("This user already owns a store");
         }
 
         StoreType storeType = findActiveStoreType(storeDTO.getStoreTypeId());
 
-        // Mapper handles simple field mapping only.
+        // Map simple fields only.
         Store store = storeMapper.toEntity(storeDTO, storeAdmin);
 
-        // Service handles relationships and business rules.
+        // Set relationships and business-controlled fields here.
         store.setStoreAdmin(storeAdmin);
         store.setStoreType(storeType);
 
@@ -207,11 +202,11 @@ public class StoreServiceImpl implements StoreService {
                 store
         );
 
-        // Mapper updates only permitted ordinary fields.
-        // It must not update storeAdmin, status, or relationships.
+        // The mapper must update only permitted ordinary fields.
+        // It must not overwrite storeAdmin, status, or relationships.
         storeMapper.updateEntity(storeDTO, store);
 
-        // Change store type only when the client provides an ID.
+        // Update store type only when a new ID is provided.
         if (storeDTO.getStoreTypeId() != null) {
             StoreType storeType = findActiveStoreType(
                     storeDTO.getStoreTypeId()
@@ -264,79 +259,26 @@ public class StoreServiceImpl implements StoreService {
 
     @Override
     @Transactional
-    public UserDTO addEmployee(Long storeId, UserDTO userDTO) {
+    public EmployeeResponse addEmployee(
+            Long storeId,
+            CreateEmployeeRequest request
+    ) {
 
-        validateEmployeeRequest(userDTO);
-
-        User currentUser = getCurrentUser();
-        Store store = findStoreOrThrow(storeId);
-
-        storeAuthorization.requirePermission(
-                currentUser,
-                RolePermissions.STORE_EMPLOYEE_MANAGE
-        );
-
-        storeAuthorization.requireStoreOwnerOrSuperAdmin(
-                currentUser,
-                store
-        );
-
-        // Only allow the employee roles supported by this operation.
-        User employee = userMapper.toEntity(userDTO);
-
-        switch (userDTO.getRole()) {
-
-            case ROLE_STORE_MANAGER -> {
-                employee.setStore(store);
-                employee.setBranch(null);
-            }
-
-            case ROLE_BRANCH_MANAGER -> {
-
-                if (userDTO.getBranchId() == null) {
-                    throw new UserException(
-                            "Branch ID is required for a branch manager"
-                    );
-                }
-
-                Branch branch = branchRepository.findById(userDTO.getBranchId())
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "Branch not found: " + userDTO.getBranchId()
-                        ));
-
-                if (branch.getStore() == null
-                        || !Objects.equals(
-                        branch.getStore().getId(),
-                        store.getId()
-                )) {
-                    throw new AccessDeniedException(
-                            "The selected branch does not belong to this store"
-                    );
-                }
-
-                employee.setStore(store);
-                employee.setBranch(branch);
-            }
-
-            default -> throw new UserException(
-                    "This role cannot be assigned through store employee management"
-            );
+        if (storeId == null) {
+            throw new UserException("Store ID is required");
         }
 
-        // Never accept an encoded password from the client.
-        employee.setPassword(
-                passwordEncoder.encode(userDTO.getPassword())
-        );
+        if (request == null) {
+            throw new UserException("Employee information is required");
+        }
 
-        User savedEmployee = userRepository.save(employee);
-
-        log.info(
-                "Employee created successfully. Employee ID: {}, Store ID: {}",
-                savedEmployee.getId(),
-                store.getId()
-        );
-
-        return userMapper.toDTO(savedEmployee);
+        // EmployeeService is responsible for:
+        // - verifying access to the store
+        // - validating the employee role
+        // - checking duplicate email and phone
+        // - encoding the password
+        // - assigning the employee to the correct store
+        return employeeService.createStoreEmployee(request, storeId);
     }
 
     // --------------------------------------------------
@@ -436,25 +378,6 @@ public class StoreServiceImpl implements StoreService {
         }
     }
 
-    private void validateEmployeeRequest(UserDTO userDTO) {
-
-        if (userDTO == null) {
-            throw new UserException("Employee information is required");
-        }
-
-        if (userDTO.getEmail() == null || userDTO.getEmail().isBlank()) {
-            throw new UserException("Employee email is required");
-        }
-
-        if (userDTO.getPassword() == null || userDTO.getPassword().isBlank()) {
-            throw new UserException("Employee password is required");
-        }
-
-        if (userDTO.getRole() == null) {
-            throw new UserException("Employee role is required");
-        }
-    }
-
     // --------------------------------------------------
     // PRIVATE HELPER METHODS
     // --------------------------------------------------
@@ -483,6 +406,10 @@ public class StoreServiceImpl implements StoreService {
     }
 
     private StoreType findActiveStoreType(Long storeTypeId) {
+
+        if (storeTypeId == null) {
+            throw new UserException("Store type ID is required");
+        }
 
         StoreType storeType = storeTypeRepository.findById(storeTypeId)
                 .orElseThrow(() -> new ResourceNotFoundException(

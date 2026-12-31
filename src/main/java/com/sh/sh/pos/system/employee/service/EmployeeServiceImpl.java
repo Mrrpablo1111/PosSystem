@@ -1,23 +1,29 @@
+
 package com.sh.sh.pos.system.employee.service;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sh.sh.pos.system.branch.model.Branch;
+import com.sh.sh.pos.system.branch.repository.BranchRepository;
+import com.sh.sh.pos.system.domain.AccountStatus;
+import com.sh.sh.pos.system.domain.EmployeeApprovalStatus;
 import com.sh.sh.pos.system.domain.UserRole;
+import com.sh.sh.pos.system.employee.dto.request.CreateEmployeeRequest;
+import com.sh.sh.pos.system.employee.dto.request.UpdateEmployeeRequest;
+import com.sh.sh.pos.system.employee.dto.response.EmployeeResponse;
+import com.sh.sh.pos.system.employee.mapper.EmployeeMapper;
 import com.sh.sh.pos.system.exception.ResourceNotFoundException;
 import com.sh.sh.pos.system.exception.UserException;
-import com.sh.sh.pos.system.user.mapper.UserMapper;
-import com.sh.sh.pos.system.branch.model.Branch;
+import com.sh.sh.pos.system.security.util.SecurityUtil;
 import com.sh.sh.pos.system.store.model.Store;
-import com.sh.sh.pos.system.user.model.User;
-import com.sh.sh.pos.system.user.dto.UserDTO;
-import com.sh.sh.pos.system.branch.repository.BranchRepository;
 import com.sh.sh.pos.system.store.repository.StoreRepository;
+import com.sh.sh.pos.system.user.model.User;
 import com.sh.sh.pos.system.user.repository.UserRepository;
-import com.sh.sh.pos.system.service.employeeservice.EmployeeService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,384 +33,610 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class EmployeeServiceImpl implements EmployeeService {
 
-	private final StoreRepository storeRepository;
-	private final BranchRepository branchRepository;
-	private final PasswordEncoder passwordEncoder;
-	private final UserRepository userRepository;
-	private final UserMapper userMapper;
-	// Create Store Employee
-	@Override
-	@Transactional
-	public UserDTO createStoreEmployee(UserDTO employee, Long storeId) {
+    private final StoreRepository storeRepository;
+    private final BranchRepository branchRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final EmployeeMapper employeeMapper;
+    private final SecurityUtil securityUtil;
 
-		if (employee == null) {
-			throw new UserException("Employee information is required");
-		}
+    // =========================================================
+    // CREATE STORE EMPLOYEE
+    // =========================================================
 
-		if (storeId == null) {
-			throw new UserException("Store id is required");
-		}
+    @Override
+    @Transactional
+    public EmployeeResponse createStoreEmployee(
+            CreateEmployeeRequest request,
+            Long storeId) {
 
-		Store store = findStoreOrThrow(storeId);
+        validateCreateRequest(request);
 
-		validateStoreEmployeeRole(employee.getRole());
+        Store store = findStoreOrThrow(storeId);
 
-		validateEmail(employee.getEmail());
+        securityUtil.checkAuthority(store);
 
-		checkEmailNotExists(employee.getEmail());
+        validateStoreEmployeeRole(request.getRole());
 
-		Branch branch = null;
+        String email = normalizeEmail(request.getEmail());
 
-		if (employee.getRole() == UserRole.ROLE_BRANCH_MANAGER) {
-			if (employee.getBranchId() == null) {
-				throw new UserException("Branch id is required to create a branch manager");
-			}
-			branch = findBranchOrThrow(employee.getBranchId());
+        checkEmailNotExists(email);
 
-			// Make sure branch belongs to this store
-			validateBranchBelongsToStore(branch, store);
-		}
+        Branch branch = null;
 
-		User user = userMapper.toEntity(employee);
-		user.setStore(store);
-		user.setBranch(branch);
+        if (isBranchEmployeeRole(request.getRole())) {
 
-		user.setPassword(passwordEncoder.encode(employee.getPassword()));
+            branch = findBranchOrThrow(request.getBranchId());
 
-		user.setVerified(false);
+            validateBranchBelongsToStore(branch, store);
+        }
 
-		User savedEmployee = userRepository.save(user);
-		log.info(
-				"Store employee created: id={}, email={}, role={}, storeId={}",
-				savedEmployee.getId(),
-				savedEmployee.getEmail(),
-				savedEmployee.getRole(),
-				storeId);
+        User employee = buildEmployee(
+                request,
+                email,
+                store,
+                branch
+        );
 
-		// Assign manager to branch if applicable
-		if (employee.getRole() == UserRole.ROLE_BRANCH_MANAGER) {
+        User savedEmployee = userRepository.save(employee);
 
-			if (branch == null) {
-				throw new UserException(
-						"Branch is required for branch manager");
-			}
+        log.info(
+                "Employee created: employeeId={}, storeId={}, role={}",
+                savedEmployee.getId(),
+                storeId,
+                savedEmployee.getRole()
+        );
 
-			branch.setManager(savedEmployee);
+        return employeeMapper.toResponse(savedEmployee);
+    }
 
-			branchRepository.save(branch);
+    // =========================================================
+    // CREATE BRANCH EMPLOYEE
+    // =========================================================
 
-			log.info(
-					"Branch manager assigned: userId={}, branchId={}",
-					savedEmployee.getId(),
-					branch.getId());
-		}
+    @Override
+    @Transactional
+    public EmployeeResponse createBranchEmployee(
+            CreateEmployeeRequest request,
+            Long branchId) {
 
-		return userMapper.toDTO(savedEmployee);
-	}
+        validateCreateRequest(request);
 
-	// Create Branch Employee
-	@Override
-	@Transactional
-	public User createBranchEmployee(User employee, Long branchId) {
-		if (employee == null) {
-			throw new UserException("Employee information is required");
-		}
+        Branch branch = findBranchOrThrow(branchId);
 
-		if (branchId == null) {
-			throw new UserException("Branch id is required");
-		}
-		Branch branch = findBranchOrThrow(branchId);
+        securityUtil.checkAuthority(branch);
 
-		validateBranchEmployeeRole(employee.getRole());
+        Store store = branch.getStore();
 
-		validateEmail(employee.getEmail());
+        if (store == null) {
+            throw new UserException(
+                    "Branch is not associated with a store"
+            );
+        }
 
-		checkEmailNotExists(employee.getEmail());
+        validateBranchEmployeeRole(request.getRole());
 
-		if (branch.getStore() == null) {
-			throw new UserException(
-					"Branch is not associated with a store");
-		}
+        String email = normalizeEmail(request.getEmail());
 
-		if (employee.getRole() != UserRole.ROLE_BRANCH_CASHIER
-				&& employee.getRole() != UserRole.ROLE_BRANCH_MANAGER) {
-			throw new UserException(
-					"Invalid role for branch employee. Must be ROLE_BRANCH_CASHIER or ROLE_BRANCH_MANAGER");
-		}
-
-		employee.setStore(branch.getStore());
-
-		employee.setBranch(branch);
-		employee.setPassword(passwordEncoder.encode(employee.getPassword()));
-
-		employee.setId(null);
-		employee.setVerified(false);
-
-		User savedEmployee = userRepository.save(employee);
-
-		log.info(
-				"Branch employee created: id={}, email={}, role={}, branchId={}, storeId={}",
-				savedEmployee.getId(),
-				savedEmployee.getEmail(),
-				savedEmployee.getRole(),
-				branch.getId(),
-				branch.getStore().getId());
-
-		if (employee.getRole() == UserRole.ROLE_BRANCH_MANAGER) {
-
-			branch.setManager(savedEmployee);
-
-			branchRepository.save(branch);
-
-			log.info(
-					"Branch manager assigned: userId={}, branchId={}",
-					savedEmployee.getId(),
-					branch.getId());
-		}
-
-		return savedEmployee;
-	}
-
-	// Update Employee
-	@Override
-	@Transactional
-	public User updateEmployee(Long employeeId, User employeeDetails) {
-		User existingEmployee = findEmployeeById(employeeId);
-
-		if (employeeDetails == null) {
-			throw new UserException(
-					"Employee information is required");
-		}
-
-		if (employeeDetails.getFullName() != null
-				&& !employeeDetails.getFullName().isBlank()) {
-
-			existingEmployee.setFullName(
-					employeeDetails.getFullName().trim());
-		}
-		if (employeeDetails.getEmail() != null
-				&& !employeeDetails.getEmail().isBlank()) {
-
-			String newEmail = employeeDetails.getEmail().trim();
-
-			if (!newEmail.equalsIgnoreCase(
-					existingEmployee.getEmail())) {
-
-				checkEmailNotExists(newEmail);
-
-				existingEmployee.setEmail(newEmail);
-			}
-		}
-		if (employeeDetails.getPhone() != null) {
-
-			existingEmployee.setPhone(
-					employeeDetails.getPhone().trim());
-		}
-		if (employeeDetails.getRole() != null) {
-
-			validateEmployeeRoleChange(
-					existingEmployee.getRole(),
-					employeeDetails.getRole());
-
-			existingEmployee.setRole(
-					employeeDetails.getRole());
-		}
-		User savedEmployee = userRepository.save(existingEmployee);
-
-		log.info(
-				"Employee updated: id={}, email={}",
-				savedEmployee.getId(),
-				savedEmployee.getEmail());
-
-		return savedEmployee;
-	}
-
-	// Delete Employee
-	@Override
-	@Transactional
-	public void deleteEmployee(Long employeeId) {
-		User employee = findEmployeeById(employeeId);
-		if (employee.getRole() == UserRole.ROLE_ADMIN) {
-			throw new UserException(
-					"Super admin cannot be deleted through employee service");
-		}
-
-		if (employee.getRole() == UserRole.ROLE_STORE_ADMIN) {
-			throw new UserException(
-					"Store admin cannot be deleted through employee service");
-		}
-
-		if (employee.getBranch() != null
-				&& employee.getBranch().getManager() != null
-				&& employee.getBranch().getManager().getId()
-						.equals(employee.getId())) {
-
-			Branch branch = employee.getBranch();
-
-			branch.setManager(null);
-
-			branchRepository.save(branch);
-		}
-		userRepository.delete(employee);
-
-		log.info(
-				"Employee deleted: id={}, email={}",
-				employee.getId(),
-				employee.getEmail());
-	}
-
-	// Find Store Employee
-	@Override
-	@Transactional(readOnly = true)
-	public List<User> findByStoreEmployees(Long storeId, UserRole role) {
-		Store store = findStoreOrThrow(storeId);
-
-		List<UserRole> allowedRoles = List.of(
-				UserRole.ROLE_STORE_MANAGER,
-				UserRole.ROLE_BRANCH_MANAGER,
-				UserRole.ROLE_BRANCH_CASHIER);
-
-		if (role != null) {
-
-			if (!allowedRoles.contains(role)) {
-				throw new UserException(
-						"Invalid employee role for store");
-			}
-
-			return userRepository
-					.findByStoreAndRoleIn(
-							store,
-							List.of(role));
-		}
-
-		return userRepository
-				.findByStoreAndRoleIn(
-						store,
-						allowedRoles);
-
-	}
-
-	// Find Branch By Employee
-	@Override
-	@Transactional(readOnly = true)
-	public List<User> findByBranchEmployees(Long branchId, UserRole role) {
-		Branch branch = findBranchOrThrow(branchId);
-
-		if (role != null) {
-
-			validateBranchEmployeeRole(role);
-
-			return userRepository
-					.findByBranchAndRoleIn(
-							branch,
-							List.of(role));
-		}
-
-		return userRepository
-				.findByBranchAndRoleIn(
-						branch,
-						List.of(
-								UserRole.ROLE_BRANCH_CASHIER,
-								UserRole.ROLE_BRANCH_MANAGER));
-	}
-
-	// Find Employee By Id
-	@Override
-	@Transactional(readOnly = true)
-	public User findEmployeeById(Long employeeId) {
-		if (employeeId == null) {
-			throw new UserException(
-					"Employee id is required");
-		}
-
-		return userRepository
-				.findById(employeeId)
-				.orElseThrow(
-						() -> new ResourceNotFoundException(
-								"Employee not found with id: "
-										+ employeeId));
-	}
-
-	// Validation Store Employee Role
-
-	private void validateStoreEmployeeRole(
+        checkEmailNotExists(email);
+
+        User employee = buildEmployee(
+                request,
+                email,
+                store,
+                branch
+        );
+
+        User savedEmployee = userRepository.save(employee);
+
+        log.info(
+                "Branch employee created: employeeId={}, branchId={}, role={}",
+                savedEmployee.getId(),
+                branchId,
+                savedEmployee.getRole()
+        );
+
+        return employeeMapper.toResponse(savedEmployee);
+    }
+
+    // =========================================================
+    // UPDATE EMPLOYEE
+    // =========================================================
+
+    @Override
+    @Transactional
+    public EmployeeResponse updateEmployee(
+            Long employeeId,
+            UpdateEmployeeRequest request) {
+
+        if (request == null) {
+            throw new UserException(
+                    "Employee information is required"
+            );
+        }
+
+        User employee = findEmployeeEntityOrThrow(employeeId);
+
+        authorizeEmployee(employee);
+
+        if (request.getFullName() == null
+                || request.getFullName().isBlank()) {
+
+            throw new UserException(
+                    "Employee full name is required"
+            );
+        }
+
+        if (request.getEmail() == null
+                || request.getEmail().isBlank()) {
+
+            throw new UserException(
+                    "Employee email is required"
+            );
+        }
+
+        String newEmail = normalizeEmail(request.getEmail());
+
+        boolean emailChanged =
+                !newEmail.equalsIgnoreCase(employee.getEmail());
+
+        if (emailChanged) {
+
+            checkEmailNotExists(newEmail);
+
+            // Changing email requires email verification again.
+            employee.setEmail(newEmail);
+            employee.setEmailVerified(false);
+            employee.setVerifiedBy(null);
+            employee.setVerifiedAt(null);
+
+            employee.setApprovalStatus(
+                    EmployeeApprovalStatus.PENDING_VERIFICATION
+            );
+
+            employee.setAccountStatus(
+                    AccountStatus.PENDING_VERIFICATION
+            );
+
+            // Remove previous approval audit.
+            employee.setApprovedBy(null);
+            employee.setApprovedAt(null);
+
+            employee.setRejectedBy(null);
+            employee.setRejectedAt(null);
+            employee.setRejectionReason(null);
+
+            // A manager with an unverified new email must not
+            // remain the active branch manager.
+            removeBranchManagerRelationship(employee);
+        }
+
+        employee.setFullName(request.getFullName().trim());
+
+        employee.setPhone(
+                request.getPhone() == null
+                        || request.getPhone().isBlank()
+                        ? null
+                        : request.getPhone().trim()
+        );
+
+        User savedEmployee = userRepository.save(employee);
+
+        log.info(
+                "Employee updated: employeeId={}, emailChanged={}",
+                savedEmployee.getId(),
+                emailChanged
+        );
+
+        return employeeMapper.toResponse(savedEmployee);
+    }
+
+    // =========================================================
+    // TRANSFER EMPLOYEE
+    // =========================================================
+
+    @Override
+    @Transactional
+    public EmployeeResponse transferEmployeeBranch(
+            Long employeeId,
+            Long branchId) {
+
+        User employee = findEmployeeEntityOrThrow(employeeId);
+
+        if (!isBranchEmployeeRole(employee.getRole())) {
+            throw new UserException(
+                    "Only branch-level employees can be transferred"
+            );
+        }
+
+        if (employee.getApprovalStatus()
+                != EmployeeApprovalStatus.APPROVED) {
+
+            throw new UserException(
+                    "Only approved employees can be transferred"
+            );
+        }
+
+        if (employee.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new UserException(
+                    "Only active employees can be transferred"
+            );
+        }
+
+        Branch sourceBranch = employee.getBranch();
+
+        if (sourceBranch == null || employee.getStore() == null) {
+            throw new UserException(
+                    "Employee is not associated with a valid branch and store"
+            );
+        }
+
+        authorizeEmployee(employee);
+
+        Branch destinationBranch = findBranchOrThrow(branchId);
+
+        securityUtil.checkAuthority(destinationBranch);
+
+        validateBranchBelongsToStore(
+                destinationBranch,
+                employee.getStore()
+        );
+
+        if (sourceBranch.getId().equals(destinationBranch.getId())) {
+            throw new UserException(
+                    "Employee already belongs to this branch"
+            );
+        }
+
+        if (employee.getRole() == UserRole.ROLE_BRANCH_MANAGER) {
+
+            if (sourceBranch.getManager() == null
+                    || !sourceBranch.getManager().getId()
+                    .equals(employee.getId())) {
+
+                throw new UserException(
+                        "Employee is not the assigned manager of the source branch"
+                );
+            }
+
+            validateNoExistingBranchManager(destinationBranch);
+
+            sourceBranch.setManager(null);
+            destinationBranch.setManager(employee);
+
+            branchRepository.save(sourceBranch);
+            branchRepository.save(destinationBranch);
+        }
+
+        employee.setBranch(destinationBranch);
+
+        User savedEmployee = userRepository.save(employee);
+
+        log.info(
+                "Employee transferred: employeeId={}, sourceBranchId={}, destinationBranchId={}",
+                employeeId,
+                sourceBranch.getId(),
+                destinationBranch.getId()
+        );
+
+        return employeeMapper.toResponse(savedEmployee);
+    }
+
+    // =========================================================
+    // DELETE EMPLOYEE
+    // =========================================================
+
+    @Override
+    @Transactional
+    public void deleteEmployee(Long employeeId) {
+
+        User employee = findEmployeeEntityOrThrow(employeeId);
+
+        authorizeEmployee(employee);
+
+        if (employee.getRole() == UserRole.ROLE_ADMIN) {
+            throw new UserException(
+                    "System administrator cannot be deleted here"
+            );
+        }
+
+        if (employee.getRole() == UserRole.ROLE_STORE_ADMIN) {
+            throw new UserException(
+                    "Store administrator cannot be deleted here"
+            );
+        }
+
+        removeBranchManagerRelationship(employee);
+
+        userRepository.delete(employee);
+
+        log.info(
+                "Employee deleted: employeeId={}, storeId={}",
+                employeeId,
+                employee.getStore() != null
+                        ? employee.getStore().getId()
+                        : null
+        );
+    }
+
+    // =========================================================
+    // FIND EMPLOYEE BY ID
+    // =========================================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public EmployeeResponse findEmployeeById(Long employeeId) {
+
+        User employee = findEmployeeEntityOrThrow(employeeId);
+
+        authorizeEmployee(employee);
+
+        return employeeMapper.toResponse(employee);
+    }
+
+    // =========================================================
+    // FIND STORE EMPLOYEES
+    // =========================================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<EmployeeResponse> findByStoreEmployees(
+            Long storeId,
             UserRole role) {
 
-        if (role == null) {
+        Store store = findStoreOrThrow(storeId);
+
+        securityUtil.checkAuthority(store);
+
+        List<UserRole> allowedRoles = getStoreEmployeeRoles();
+
+        if (role != null && !allowedRoles.contains(role)) {
+            throw new UserException(
+                    "Invalid employee role for store"
+            );
+        }
+
+        List<User> employees = role != null
+                ? userRepository.findByStoreAndRoleIn(
+                store,
+                List.of(role)
+        )
+                : userRepository.findByStoreAndRoleIn(
+                store,
+                allowedRoles
+        );
+
+        return employeeMapper.toResponseList(employees);
+    }
+
+    // =========================================================
+    // FIND BRANCH EMPLOYEES
+    // =========================================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<EmployeeResponse> findByBranchEmployees(
+            Long branchId,
+            UserRole role) {
+
+        Branch branch = findBranchOrThrow(branchId);
+
+        securityUtil.checkAuthority(branch);
+
+        List<UserRole> allowedRoles = getBranchEmployeeRoles();
+
+        if (role != null && !allowedRoles.contains(role)) {
+            throw new UserException(
+                    "Invalid employee role for branch"
+            );
+        }
+
+        List<User> employees = role != null
+                ? userRepository.findByBranchAndRoleIn(
+                branch,
+                List.of(role)
+        )
+                : userRepository.findByBranchAndRoleIn(
+                branch,
+                allowedRoles
+        );
+
+        return employeeMapper.toResponseList(employees);
+    }
+
+    // =========================================================
+    // BUILD EMPLOYEE
+    // =========================================================
+
+    private User buildEmployee(
+            CreateEmployeeRequest request,
+            String email,
+            Store store,
+            Branch branch) {
+
+        User employee = new User();
+
+        employee.setFullName(request.getFullName().trim());
+        employee.setEmail(email);
+
+        employee.setPhone(
+                request.getPhone() == null
+                        || request.getPhone().isBlank()
+                        ? null
+                        : request.getPhone().trim()
+        );
+
+        employee.setRole(request.getRole());
+        employee.setStore(store);
+        employee.setBranch(branch);
+
+        employee.setPassword(
+                passwordEncoder.encode(request.getPassword())
+        );
+
+        employee.setEmailVerified(false);
+
+        employee.setApprovalStatus(
+                EmployeeApprovalStatus.PENDING_VERIFICATION
+        );
+
+        employee.setAccountStatus(
+                AccountStatus.PENDING_VERIFICATION
+        );
+
+        return employee;
+    }
+
+    // =========================================================
+    // AUTHORIZATION
+    // =========================================================
+
+    private void authorizeEmployee(User employee) {
+
+        if (employee.getBranch() != null) {
+            securityUtil.checkAuthority(employee.getBranch());
+            return;
+        }
+
+        if (employee.getStore() != null) {
+            securityUtil.checkAuthority(employee.getStore());
+            return;
+        }
+
+        throw new UserException(
+                "Employee is not associated with an authorized store or branch"
+        );
+    }
+
+    // =========================================================
+    // CREATE VALIDATION
+    // =========================================================
+
+    private void validateCreateRequest(
+            CreateEmployeeRequest request) {
+
+        if (request == null) {
+            throw new UserException(
+                    "Employee information is required"
+            );
+        }
+
+        if (request.getFullName() == null
+                || request.getFullName().isBlank()) {
+
+            throw new UserException(
+                    "Employee full name is required"
+            );
+        }
+
+        if (request.getPassword() == null
+                || request.getPassword().isBlank()) {
+
+            throw new UserException(
+                    "Employee password is required"
+            );
+        }
+
+        if (request.getEmail() == null
+                || request.getEmail().isBlank()) {
+
+            throw new UserException(
+                    "Employee email is required"
+            );
+        }
+
+        if (request.getRole() == null) {
             throw new UserException(
                     "Employee role is required"
             );
         }
+    }
 
-        if (role != UserRole.ROLE_STORE_MANAGER
-                && role != UserRole.ROLE_BRANCH_MANAGER
-                && role != UserRole.ROLE_BRANCH_CASHIER) {
+    private void validateStoreEmployeeRole(UserRole role) {
 
+        if (!getStoreEmployeeRoles().contains(role)) {
             throw new UserException(
                     "Invalid store employee role"
             );
         }
     }
 
-	// Validation Branch Employee Role
+    private void validateBranchEmployeeRole(UserRole role) {
 
-	 private void validateBranchEmployeeRole(
-            UserRole role) {
-
-        if (role == null) {
+        if (!getBranchEmployeeRoles().contains(role)) {
             throw new UserException(
-                    "Employee role is required"
-            );
-        }
-
-        if (role != UserRole.ROLE_BRANCH_CASHIER
-                && role != UserRole.ROLE_BRANCH_MANAGER) {
-
-            throw new UserException(
-                    "Invalid branch employee role. "
-                    + "Allowed roles: ROLE_BRANCH_CASHIER, "
-                    + "ROLE_BRANCH_MANAGER"
+                    "Invalid branch employee role"
             );
         }
     }
 
-	// Validate Email
+    private List<UserRole> getStoreEmployeeRoles() {
 
-	private void validateEmail(String email) {
+        return List.of(
+                UserRole.ROLE_STORE_MANAGER,
+                UserRole.ROLE_BRANCH_MANAGER,
+                UserRole.ROLE_BRANCH_CASHIER,
+                UserRole.ROLE_WAREHOUSE_MANAGER,
+                UserRole.ROLE_WAREHOUSE_STAFF
+        );
+    }
 
-        if (email == null || email.isBlank()) {
+    private List<UserRole> getBranchEmployeeRoles() {
+
+        return List.of(
+                UserRole.ROLE_BRANCH_MANAGER,
+                UserRole.ROLE_BRANCH_CASHIER,
+                UserRole.ROLE_WAREHOUSE_MANAGER,
+                UserRole.ROLE_WAREHOUSE_STAFF
+        );
+    }
+
+    private boolean isBranchEmployeeRole(UserRole role) {
+
+        return getBranchEmployeeRoles().contains(role);
+    }
+
+    // =========================================================
+    // BRANCH MANAGER
+    // =========================================================
+
+    private void validateNoExistingBranchManager(Branch branch) {
+
+        if (branch.getManager() != null) {
             throw new UserException(
-                    "Email is required"
+                    "This branch already has a manager"
             );
         }
     }
 
-	//Check Duplicate Email
+    private void removeBranchManagerRelationship(User employee) {
 
-	private void checkEmailNotExists(String email){
-		if(userRepository.existsByEmail(email)){
-			throw new UserException(
-                    "User with email already exists: "
-                            + email
-            );
-		}
-	}
+        if (employee.getBranch() == null) {
+            return;
+        }
 
-	//  Validate Branch Belongs to Store
+        Branch branch = employee.getBranch();
 
-	private void validateBranchBelongsToStore(
+        if (branch.getManager() != null
+                && branch.getManager().getId()
+                .equals(employee.getId())) {
+
+            branch.setManager(null);
+
+            branchRepository.save(branch);
+        }
+    }
+
+    // =========================================================
+    // BRANCH VALIDATION
+    // =========================================================
+
+    private void validateBranchBelongsToStore(
             Branch branch,
             Store store) {
 
-        if (branch.getStore() == null) {
-            throw new UserException(
-                    "Branch is not associated with a store"
-            );
-        }
-
-        if (!branch.getStore()
-                .getId()
-                .equals(store.getId())) {
+        if (branch.getStore() == null
+                || !branch.getStore().getId().equals(store.getId())) {
 
             throw new UserException(
                     "Branch does not belong to this store"
@@ -412,69 +644,93 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
     }
 
-	// Validate Role Change
-	private void validateEmployeeRoleChange(
-            UserRole currentRole,
-            UserRole newRole) {
+    // =========================================================
+    // EMAIL
+    // =========================================================
 
-        if (newRole == UserRole.ROLE_ADMIN) {
-            throw new UserException(
-                    "Employee cannot be changed to SUPER_ADMIN"
-            );
+    private String normalizeEmail(String email) {
+
+        if (email == null || email.isBlank()) {
+            throw new UserException("Email is required");
         }
 
-        if (newRole == UserRole.ROLE_STORE_ADMIN) {
-            throw new UserException(
-                    "Employee cannot be changed to STORE_ADMIN"
-            );
-        }
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
 
-        if (currentRole == UserRole.ROLE_BRANCH_MANAGER
-                && newRole != UserRole.ROLE_BRANCH_MANAGER) {
+    private void checkEmailNotExists(String email) {
 
-            // Manager assignment should be handled separately.
-            // We don't silently change the role here.
+        if (userRepository.existsByEmail(email)) {
             throw new UserException(
-                    "Branch manager role must be changed "
-                    + "through branch manager management"
+                    "User with email already exists"
             );
         }
     }
-	// ── Helpers ───────────────────────────────────────────────────────────
 
-	private Store findStoreOrThrow(Long storeId) {
+    // =========================================================
+    // FIND HELPERS
+    // =========================================================
+
+    private Store findStoreOrThrow(Long storeId) {
 
         if (storeId == null) {
-            throw new UserException(
-                    "Store id is required"
-            );
+            throw new UserException("Store id is required");
         }
 
-        return storeRepository
-                .findById(storeId)
-                .orElseThrow(
-                        () -> new ResourceNotFoundException(
-                                "Store not found with id: "
-                                        + storeId
+        return storeRepository.findById(storeId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Store not found with id: " + storeId
                         )
                 );
     }
 
-	private Branch findBranchOrThrow(Long branchId) {
+    private Branch findBranchOrThrow(Long branchId) {
 
         if (branchId == null) {
-            throw new UserException(
-                    "Branch id is required"
-            );
+            throw new UserException("Branch id is required");
         }
 
-        return branchRepository
-                .findById(branchId)
-                .orElseThrow(
-                        () -> new ResourceNotFoundException(
-                                "Branch not found with id: "
-                                        + branchId
+        return branchRepository.findById(branchId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Branch not found with id: " + branchId
                         )
                 );
+    }
+
+    private User findEmployeeEntityOrThrow(Long employeeId) {
+
+        if (employeeId == null) {
+            throw new UserException("Employee id is required");
+        }
+
+        return userRepository.findById(employeeId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Employee not found with id: " + employeeId
+                        )
+                );
+    }
+    private void initializeEmployeeStatus(User employee) {
+
+        employee.setEmailVerified(false);
+
+        employee.setApprovalStatus(
+                EmployeeApprovalStatus.PENDING_VERIFICATION
+        );
+
+        employee.setAccountStatus(
+                AccountStatus.PENDING_VERIFICATION
+        );
+
+        employee.setVerifiedBy(null);
+        employee.setVerifiedAt(null);
+
+        employee.setApprovedBy(null);
+        employee.setApprovedAt(null);
+
+        employee.setRejectedBy(null);
+        employee.setRejectedAt(null);
+        employee.setRejectionReason(null);
     }
 }

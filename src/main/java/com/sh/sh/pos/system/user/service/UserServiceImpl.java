@@ -128,31 +128,26 @@ public class UserServiceImpl implements UserService {
 	}
 
 	@Override
+	@Transactional
 	public User updateUser(UpdateUserDto updateData, User user) {
-		 if (updateData == null) {
-            throw new UserException("Update data is required");
-        }
+		if (updateData == null) {
+			throw new UserException("Update data is required");
+		}
 
-        if (user == null) {
-            throw new UserException(USER_NOT_FOUND);
-        }
+		if (user == null) {
+			throw new UserException(USER_NOT_FOUND);
+		}
 
-        if (updateData.getFullName() != null
-                && !updateData.getFullName().isBlank()) {
+		if (updateData.getFullName() != null
+				&& !updateData.getFullName().isBlank()) {
+			user.setFullName(updateData.getFullName().trim());
+		}
 
-            user.setFullName(
-                    updateData.getFullName().trim()
-            );
-        }
+		if (updateData.getPhone() != null
+				&& !updateData.getPhone().isBlank()) {
+			user.setPhone(updateData.getPhone().trim());
+		}
 
-        if (updateData.getPhoneNumber() != null
-                && !updateData.getPhoneNumber().isBlank()) {
-
-            user.setPhone(
-                    updateData.getPhoneNumber().trim()
-            );
-        }
-
-        return userRepository.save(user);
+		return userRepository.save(user);
 	}
 }

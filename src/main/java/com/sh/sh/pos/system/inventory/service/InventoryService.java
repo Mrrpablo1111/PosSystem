@@ -8,6 +8,7 @@ import com.sh.sh.pos.system.inventory.dto.request.InventoryUpdateRequest;
 import com.sh.sh.pos.system.inventory.model.Inventory;
 import com.sh.sh.pos.system.inventory.dto.response.InventoryDTO;
 import com.sh.sh.pos.system.inventory.service.command.StockMovementCommand;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * Two layers on one interface, deliberately:
@@ -43,7 +44,7 @@ public interface InventoryService {
 
     InventoryDTO getInventoryById(Long inventoryId);
 
-    List<InventoryDTO> getInventoryByProductId(Long productId);
+    List<InventoryDTO> getInventoryByProductId(Long productId) throws AccessDeniedException;
 
     List<InventoryDTO> getInventoryByBranch(Long branchId);
 

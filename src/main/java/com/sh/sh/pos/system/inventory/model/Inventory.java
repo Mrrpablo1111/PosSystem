@@ -14,6 +14,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Check;
 
 @Setter
 @Getter
@@ -33,6 +34,15 @@ import lombok.Setter;
                         columnList = "warehouse_id"
                 )
         }
+)
+@Check(
+        name = "chk_inventory_quantity_valid",
+        constraints = """
+        quantity >= 0
+        AND reserved_quantity >= 0
+        AND reserved_quantity <= quantity
+        AND reorder_level >= 0
+        """
 )
 public class Inventory {
 
@@ -86,7 +96,7 @@ public class Inventory {
 
     @Transient
     public Integer getAvailableQuantity() {
-        return quantity - reservedQuantity;
+        return Math.subtractExact( quantity, reservedQuantity);
     }
 
     @Transient
@@ -99,4 +109,33 @@ public class Inventory {
     protected void onUpdate() {
         lastUpdate = LocalDateTime.now();
     }
+
+
+    public void applyAdjustment(int quantityDelta) {
+        if (quantityDelta == 0) {
+            throw new IllegalArgumentException(
+                    "Adjustment quantity cannot be zero"
+            );
+        }
+
+        int newQuantity = Math.addExact(
+                this.quantity,
+                quantityDelta
+        );
+
+        if (newQuantity < 0) {
+            throw new IllegalArgumentException(
+                    "Adjustment cannot make stock negative"
+            );
+        }
+
+        if (newQuantity < this.reservedQuantity) {
+            throw new IllegalArgumentException(
+                    "Adjustment cannot reduce stock below reserved quantity"
+            );
+        }
+
+        this.quantity = newQuantity;
+    }
+
 }

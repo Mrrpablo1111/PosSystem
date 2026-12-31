@@ -12,6 +12,7 @@ public interface InventoryValidationService {
     void validateInventoryExists(Inventory inventory);
     void validateWarehouseActive(Warehouse warehouse);
     void validateProductActive(Product product);
+    void validateInventoryState(Inventory inventory);
 
     void validateVariantBelongsToProduct(
             ProductVariant variant,

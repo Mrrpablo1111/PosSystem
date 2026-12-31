@@ -1,14 +1,17 @@
 package com.sh.sh.pos.system.security.authorization;
 
 import com.sh.sh.pos.system.branch.model.Branch;
+import com.sh.sh.pos.system.branch.repository.BranchRepository;
 import com.sh.sh.pos.system.domain.UserRole;
 import com.sh.sh.pos.system.security.util.SecurityUtil;
 import com.sh.sh.pos.system.store.model.Store;
 import com.sh.sh.pos.system.user.model.User;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.AccessDeniedException;
+
+import java.util.List;
 import java.util.Objects;
 
 @Component
@@ -17,18 +20,20 @@ public class BranchAuthorization {
 
     private final SecurityUtil securityUtil;
     private final StoreAuthorization storeAuthorization;
+    private final BranchRepository branchRepository;
 
     public User getCurrentUser(){
         return securityUtil.getCurrentUser();
     }
 
-    public boolean isBranchManger(User user, Branch branch){
+    public boolean isBranchManager(User user, Branch branch) {
         return user != null
                 && branch != null
                 && user.getRole() == UserRole.ROLE_BRANCH_MANAGER
+                && branch.getManager() != null
                 && Objects.equals(
-                        user.getBranch().getId(),
-                branch.getId()
+                branch.getManager().getId(),
+                user.getId()
         );
     }
     // Require store access
@@ -43,14 +48,58 @@ public class BranchAuthorization {
             );
         }
     }
+
+    public List<Long> getAuthorizedBranchIds() throws AccessDeniedException {
+
+
+        User user = getCurrentUser();
+
+        return switch (user.getRole()) {
+
+            case ROLE_ADMIN ->
+                    branchRepository.findAll()
+                            .stream()
+                            .map(Branch::getId)
+                            .toList();
+
+            case ROLE_STORE_ADMIN, ROLE_STORE_MANAGER -> {
+
+                Store store = user.getStore();
+
+                if (store == null || store.getId() == null) {
+                    throw new AccessDeniedException(
+                            "User is not assigned to a store");
+                }
+
+                requireStoreAccess(user, store);
+
+                yield branchRepository.findByStore_Id(store.getId())
+                        .stream()
+                        .map(Branch::getId)
+                        .toList();
+            }
+
+            case ROLE_BRANCH_MANAGER ->
+                    branchRepository.findByManager_Id(user.getId())
+                            .stream()
+                            .map(Branch::getId)
+                            .toList();
+
+            default -> throw new AccessDeniedException(
+                    "Your role cannot access inventory");
+        };
+
+
+
+    }
     // Check whether the user can access this store
     public boolean hasStoreAccess(User user, Store store) {
-
         if (user == null || store == null) {
             return false;
         }
 
-        if (storeAuthorization.isSuperAdmin(user)) {
+        if (user.getRole() == UserRole.ROLE_ADMIN
+                || storeAuthorization.isSuperAdmin(user)) {
             return true;
         }
 
@@ -60,14 +109,12 @@ public class BranchAuthorization {
 
         if (user.getRole() == UserRole.ROLE_STORE_MANAGER) {
             return user.getStore() != null
-                    && Objects.equals(
-                    user.getStore().getId(),
-                    store.getId()
-            );
+                    && Objects.equals(user.getStore().getId(), store.getId());
         }
 
         return false;
     }
+
 
     public boolean hasBranchAccess(Branch branch){
         return hasBranchAccess(getCurrentUser(), branch);
@@ -79,7 +126,8 @@ public class BranchAuthorization {
         }
 
         //Super admin can access all branch
-        if(storeAuthorization.isSuperAdmin(user)){
+        if (user.getRole() == UserRole.ROLE_ADMIN
+                || storeAuthorization.isSuperAdmin(user)) {
             return true;
         }
 
@@ -99,9 +147,10 @@ public class BranchAuthorization {
                     && Objects.equals(user.getStore().getId(), store.getId());
         }
         //Branch manager can access only their assigned branch
-        if(user.getRole() == UserRole.ROLE_BRANCH_MANAGER){
-            return isBranchManger(user, branch);
+        if (user.getRole() == UserRole.ROLE_BRANCH_MANAGER) {
+            return isBranchManager(user, branch);
         }
+
         return false;
     }
 
@@ -118,5 +167,7 @@ public class BranchAuthorization {
             );
         }
     }
+
+
 
 }

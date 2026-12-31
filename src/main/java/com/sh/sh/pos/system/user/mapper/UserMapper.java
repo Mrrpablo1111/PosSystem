@@ -1,59 +1,45 @@
+
 package com.sh.sh.pos.system.user.mapper;
 
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
-import com.sh.sh.pos.system.branch.mapper.BranchMapper;
-import com.sh.sh.pos.system.user.model.User;
+import org.mapstruct.BeanMapping;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.NullValuePropertyMappingStrategy;
+import org.mapstruct.ReportingPolicy;
+
 import com.sh.sh.pos.system.user.dto.UserDTO;
-import org.mapstruct.*;
+import com.sh.sh.pos.system.user.dto.UpdateUserDto;
+import com.sh.sh.pos.system.user.model.User;
 
 @Mapper(
 		componentModel = "spring",
-		unmappedTargetPolicy = ReportingPolicy.IGNORE
+		unmappedTargetPolicy = ReportingPolicy.ERROR
 )
 public interface UserMapper {
 
-	/**
-	 * Convert User entity to UserDTO.
-	 */
+	// Entity -> Response DTO
+
 	@Mapping(target = "branchId", source = "branch.id")
 	@Mapping(target = "storeId", source = "store.id")
 	@Mapping(target = "branchName", source = "branch.name")
-	@Mapping(target = "password", ignore = true)
-//	@Mapping(target = "username", ignore = true)
+	@Mapping(source = "approvedBy.id", target = "approvedById")
+	@Mapping(source = "approvedAt", target = "approvedAt")
+	@Mapping(source = "rejectedBy.id", target = "rejectedById")
+	@Mapping(source = "rejectedAt", target = "rejectedAt")
+	@Mapping(source = "rejectionReason", target = "rejectionReason")
 	UserDTO toDTO(User user);
 
-	/**
-	 * Convert a list of users to DTOs.
-	 */
 	List<UserDTO> toDTOList(List<User> users);
 
-	/**
-	 * Convert a set of users to DTOs.
-	 */
 	Set<UserDTO> toDTOSet(Set<User> users);
 
-	/**
-	 * Convert UserDTO to User entity.
-	 *
-	 * Sensitive and relationship fields are intentionally ignored.
-	 */
-	@Mapping(target = "id", ignore = true)
-	@Mapping(target = "password", ignore = true)
-	@Mapping(target = "store", ignore = true)
-	@Mapping(target = "branch", ignore = true)
-	@Mapping(target = "role", ignore = true)
-	@Mapping(target = "verified", ignore = true)
-	@Mapping(target = "createdAt", ignore = true)
-	@Mapping(target = "updatedAt", ignore = true)
-	User toEntity(UserDTO dto);
 
-	/**
-	 * Update existing User entity from DTO.
-	 * Null properties do not overwrite existing values.
-	 */
+	// Update user profile only
+
 	@BeanMapping(
 			nullValuePropertyMappingStrategy =
 					NullValuePropertyMappingStrategy.IGNORE
@@ -64,11 +50,28 @@ public interface UserMapper {
 	@Mapping(target = "store", ignore = true)
 	@Mapping(target = "branch", ignore = true)
 	@Mapping(target = "role", ignore = true)
-	@Mapping(target = "verified", ignore = true)
+
+	// Account verification fields
+	@Mapping(target = "accountStatus", ignore = true)
+	@Mapping(target = "emailVerified", ignore = true)
+	@Mapping(target = "verifiedBy", ignore = true)
+	@Mapping(target = "verifiedAt", ignore = true)
+
+	// Employee approval fields
+	@Mapping(target = "approvalStatus", ignore = true)
+	@Mapping(target = "approvedBy", ignore = true)
+	@Mapping(target = "approvedAt", ignore = true)
+	@Mapping(target = "rejectedBy", ignore = true)
+	@Mapping(target = "rejectedAt", ignore = true)
+	@Mapping(target = "rejectionReason", ignore = true)
+
+	// System-managed fields
+	@Mapping(target = "lastLogin", ignore = true)
 	@Mapping(target = "createdAt", ignore = true)
 	@Mapping(target = "updatedAt", ignore = true)
-	void updateEntity(
-			UserDTO dto,
+
+	void updateProfile(
+			UpdateUserDto dto,
 			@MappingTarget User user
 	);
 }

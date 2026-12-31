@@ -55,7 +55,7 @@ public class Product {
 	@Column(nullable = false)
 	private String name;
 
-	@Column(nullable = false, unique = true)
+	@Column(nullable = false)
 	private String sku;
 
 	private String description;
@@ -73,7 +73,7 @@ public class Product {
 	@Column(nullable = false, precision = 19, scale = 4)
 	private BigDecimal sellingPrice;
 
-	@Column(unique = true)
+	@Column
 	private String barcode;
 
 	private String brand;
